@@ -1,0 +1,6 @@
+{
+  "name": "JaqueScout",
+  "description": "Análisis táctico de rivales de ajedrez en Chess.com y Lichess: repertorio de aperturas, puntos débiles, gestión del reloj y estudio interactivo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,890 @@
+import React, { useState } from 'react';
+import { ExternalLink, ArrowUpRight, Clock, ShieldAlert, Target, Flame } from 'lucide-react';
+import type {
+  NormalizedGame,
+  OpeningSummary,
+  Platform,
+  PlayerProfile,
+  PsychologicalMetrics,
+} from '../types/chess';
+import { PreMatchChecklist } from './PreMatchChecklist';
+import { GambitsTrapsPanel } from './GambitsTrapsPanel';
+import { TimeManagementPanel } from './TimeManagementPanel';
+import { FrequentOpponentsPanel } from './FrequentOpponentsPanel';
+import type { GambitsByRole } from '../utils/gambitDetector';
+import type { TimeManagementReport } from '../utils/timeAnalytics';
+
+interface PlayerOverviewProps {
+  profile: PlayerProfile;
+  games: NormalizedGame[];
+  metrics: PsychologicalMetrics;
+  weaknesses: OpeningSummary[];
+  strengths: OpeningSummary[];
+  gambits: GambitsByRole;
+  timeReport: TimeManagementReport | null;
+  timeAnalyzing: boolean;
+  analyzedCount: number;
+  onExploreOpening: (opening: OpeningSummary) => void;
+  onWatchGame: (game: NormalizedGame) => void;
+  onScoutOpponent: (username: string, platform: Platform) => void;
+  onFilterGamesByOpponent: (opponentName: string) => void;
+  onPlayTwin?: () => void;
+}
+
+export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
+  profile,
+  games,
+  metrics,
+  weaknesses,
+  strengths,
+  gambits,
+  timeReport,
+  timeAnalyzing,
+  analyzedCount,
+  onExploreOpening,
+  onWatchGame,
+  onScoutOpponent,
+  onFilterGamesByOpponent,
+  onPlayTwin,
+}) => {
+  const [imgError, setImgError] = useState(false);
+  const [eloSpeedView, setEloSpeedView] = useState<
+    'all' | 'bullet' | 'blitz' | 'rapid' | 'classical'
+  >('all');
+
+  const ratingEntries = [
+    { key: 'bullet', label: 'Bullet', data: profile.ratings.bullet },
+    { key: 'blitz', label: 'Blitz', data: profile.ratings.blitz },
+    { key: 'rapid', label: 'Rápidas', data: profile.ratings.rapid },
+    { key: 'classical', label: 'Clásicas', data: profile.ratings.classical },
+  ];
+
+  const speedConfigs: Array<{
+    key: 'bullet' | 'blitz' | 'rapid' | 'classical';
+    label: string;
+    color: string;
+  }> = [
+    { key: 'bullet', label: 'Bullet', color: '#f15152' },
+    { key: 'blitz', label: 'Blitz', color: '#edb183' },
+    { key: 'rapid', label: 'Rápidas', color: '#e75a7c' },
+    { key: 'classical', label: 'Clásicas', color: '#f4d8cd' },
+  ];
+
+  const availableEloSpeeds = speedConfigs.filter(
+    (sp) => (metrics.ratingTrendBySpeed?.[sp.key]?.length ?? 0) > 0
+  );
+
+  const activeEloView =
+    eloSpeedView !== 'all' && (metrics.ratingTrendBySpeed?.[eloSpeedView]?.length ?? 0) === 0
+      ? 'all'
+      : eloSpeedView;
+
+  const chartWidth = 520;
+  const chartHeight = 136;
+
+  const activeSpeedSeries =
+    activeEloView === 'all'
+      ? availableEloSpeeds.map((sp) => ({
+          ...sp,
+          points: metrics.ratingTrendBySpeed[sp.key],
+        }))
+      : speedConfigs
+          .filter((sp) => sp.key === activeEloView)
+          .map((sp) => ({
+            ...sp,
+            points: metrics.ratingTrendBySpeed[sp.key],
+          }));
+
+  const allDisplayedPoints = activeSpeedSeries.flatMap((s) => s.points);
+  const ratingsOnly = allDisplayedPoints.map((p) => p.rating);
+  const minR = ratingsOnly.length > 0 ? Math.min(...ratingsOnly) - 15 : 1000;
+  const maxR = ratingsOnly.length > 0 ? Math.max(...ratingsOnly) + 15 : 2000;
+  const spanR = Math.max(10, maxR - minR);
+
+  const datesOnly = allDisplayedPoints.map((p) => p.date);
+  const minDate = datesOnly.length > 0 ? Math.min(...datesOnly) : 0;
+  const maxDate = datesOnly.length > 0 ? Math.max(...datesOnly) : 1;
+  const spanDate = maxDate - minDate;
+
+  const renderedSpeedSeries = activeSpeedSeries.map((series) => {
+    const pts = series.points;
+    const coords = pts.map((pt, idx) => {
+      const x =
+        activeEloView === 'all' && spanDate > 0
+          ? ((pt.date - minDate) / spanDate) * (chartWidth - 24) + 12
+          : pts.length > 1
+          ? (idx / (pts.length - 1)) * (chartWidth - 24) + 12
+          : chartWidth / 2;
+      const y = chartHeight - 16 - ((pt.rating - minR) / spanR) * (chartHeight - 32);
+      return { x, y, rating: pt.rating };
+    });
+
+    const firstRating = pts[0]?.rating ?? null;
+    const lastRating = pts[pts.length - 1]?.rating ?? null;
+    const delta =
+      firstRating !== null && lastRating !== null ? lastRating - firstRating : 0;
+
+    return {
+      ...series,
+      coords,
+      polyline: coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' '),
+      firstRating,
+      lastRating,
+      delta,
+    };
+  });
+
+  const weakAsBlack = weaknesses.filter((w) => w.color === 'black');
+  const weakAsWhite = weaknesses.filter((w) => w.color === 'white');
+
+  const maxHourGames = Math.max(1, ...metrics.hourlyActivity.map((h) => h.games));
+  const weekdayList = metrics.weekdayActivity || [];
+  const maxWeekdayGames = Math.max(1, ...weekdayList.map((d) => d.games));
+  const totalWeekdayGames = weekdayList.reduce((sum, d) => sum + d.games, 0);
+  const mostActiveWeekday =
+    [...weekdayList].sort((a, b) => b.games - a.games)[0] || null;
+  const bestWeekday =
+    [...weekdayList]
+      .filter((d) => d.games >= 2)
+      .sort((a, b) => b.scoreRate - a.scoreRate)[0] || null;
+  const weekendGames = weekdayList
+    .filter((d) => d.day >= 5)
+    .reduce((sum, d) => sum + d.games, 0);
+  const weekendPct =
+    totalWeekdayGames > 0 ? Math.round((weekendGames / totalWeekdayGames) * 100) : 0;
+
+  const term = metrics.terminationBreakdown;
+  const totalWins = term.checkmateWins + term.resignWins + term.timeoutWins;
+  const totalLosses = term.checkmateLosses + term.resignLosses + term.timeoutLosses;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Player Identity & Ratings Strip */}
+      <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex items-center gap-4 min-w-0">
+            {profile.avatarUrl && !imgError ? (
+              <img
+                src={profile.avatarUrl}
+                alt={`Avatar de ${profile.username}`}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="w-16 h-16 rounded-xl object-cover border border-[#f4d8cd]/20 shrink-0 bg-[#151b19]"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-xl bg-[#151b19] border border-[#f4d8cd]/20 flex items-center justify-center text-xl font-display font-bold text-[#edb183] shrink-0">
+                {profile.username.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {profile.title && (
+                  <span className="font-mono text-xs font-semibold text-[#edb183]">
+                    {profile.title}
+                  </span>
+                )}
+                <h2 className="text-2xl font-display font-bold text-[#f4d8cd] truncate">
+                  {profile.username}
+                </h2>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#f4d8cd]/65">
+                <span>{profile.platform === 'chesscom' ? 'Chess.com' : 'Lichess'}</span>
+                {profile.countryCode && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{profile.countryCode}</span>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{analyzedCount} partidas analizadas</span>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={profile.profileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[#edb183] hover:text-[#f4d8cd] transition-colors"
+                >
+                  Perfil oficial
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+              {onPlayTwin && (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={onPlayTwin}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Jugar contra su gemelo
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 lg:gap-6 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-[#f4d8cd]/12 lg:pl-6">
+            {ratingEntries.map((entry) => (
+              <div key={entry.key} className="min-w-[84px]">
+                <div className="text-xs text-[#f4d8cd]/65">{entry.label}</div>
+                <div className="mt-0.5 text-xl font-mono font-semibold tabular-nums text-[#f4d8cd]">
+                  {entry.data?.rating ?? '—'}
+                </div>
+                {entry.data?.best ? (
+                  <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/45">
+                    Máx {entry.data.best}
+                  </div>
+                ) : entry.data?.games ? (
+                  <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/45">
+                    {entry.data.games.toLocaleString('es-ES')} p.
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Behavioral & Psychological Scouting Metrics */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65">
+            <span>Índice de previsibilidad</span>
+            <Target className="w-4 h-4 text-[#edb183]/70" />
+          </div>
+          <div>
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-2xl font-mono font-bold tabular-nums text-[#f4d8cd]">
+                {metrics.predictabilityScore}%
+              </span>
+              <span
+                className={`text-xs font-medium ${
+                  metrics.predictabilityScore >= 62
+                    ? 'text-[#edb183]'
+                    : metrics.predictabilityScore >= 36
+                    ? 'text-[#e75a7c]'
+                    : 'text-[#f4d8cd]/80'
+                }`}
+              >
+                {metrics.predictabilityLabel}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-[#f4d8cd]/65 leading-relaxed">
+              {metrics.predictabilityScore >= 62
+                ? 'Repite casi siempre las mismas líneas iniciales. Muy fácil preparar variantes concretas.'
+                : metrics.predictabilityScore >= 36
+                ? 'Alterna un repertorio principal con algunas desviaciones secundarias.'
+                : 'Repertorio amplio y difícil de encasillar en una sola apertura.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65">
+            <span>Riesgo de tilt tras derrota</span>
+            <Flame className="w-4 h-4 text-[#e75a7c]/80" />
+          </div>
+          <div>
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-2xl font-mono font-bold tabular-nums text-[#f4d8cd]">
+                {metrics.tiltRisk}
+              </span>
+              {metrics.postLossWinRate !== null && (
+                <span className="text-xs font-mono tabular-nums text-[#f4d8cd]/65">
+                  {metrics.postLossWinRate.toFixed(0)}% tras perder
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-xs text-[#f4d8cd]/65 leading-relaxed">
+              Efectividad base: <span className="font-mono text-[#f4d8cd]">{metrics.baseWinRate.toFixed(1)}%</span> · Peor racha negativa:{' '}
+              <span className="font-mono text-[#f15152]">{metrics.maxLossStreak}</span> derrotas seguidas.
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65">
+            <span>Presión de reloj (&le;15s)</span>
+            <Clock className="w-4 h-4 text-[#edb183]/70" />
+          </div>
+          <div>
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-2xl font-mono font-bold tabular-nums text-[#f4d8cd]">
+                {metrics.clockTroubleRate.toFixed(0)}%
+              </span>
+              <span className="text-xs text-[#f4d8cd]/65 font-mono tabular-nums">
+                {metrics.timeoutLosses} caídas por tiempo
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-[#f4d8cd]/65 leading-relaxed">
+              {metrics.clocksAnalyzedCount > 0
+                ? `Mide con qué frecuencia baja a 15 s o menos (${metrics.lowClockGamesCount} de ${metrics.clocksAnalyzedCount} partidas). Un valor alto indica que sufre en apuros de tiempo.`
+                : `Porcentaje de derrotas por tiempo (${metrics.timeoutLosses} perdidas y ${metrics.timeoutWins} ganadas así). Indica si suele quedarse sin segundos al final.`}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65">
+            <span>Rendimiento de {profile.username} por color</span>
+            <ShieldAlert className="w-4 h-4 text-[#e75a7c]/80" />
+          </div>
+          <div>
+            <div className="flex items-baseline gap-4">
+              <div>
+                <span className="text-xs text-[#f4d8cd]/65">Blancas </span>
+                <span className="text-xl font-mono font-bold tabular-nums text-[#f4d8cd]">
+                  {metrics.whiteScoreRate.toFixed(1)}%
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-[#f4d8cd]/65">Negras </span>
+                <span className="text-xl font-mono font-bold tabular-nums text-[#f4d8cd]">
+                  {metrics.blackScoreRate.toFixed(1)}%
+                </span>
+              </div>
+            </div>
+            <p className="mt-1.5 text-xs text-[#f4d8cd]/65 leading-relaxed">
+              Duración media de sus partidas:{' '}
+              <span className="font-mono text-[#f4d8cd]">{metrics.avgMovesPerGame}</span> jugadas ({metrics.whiteGames}B / {metrics.blackGames}N).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Pre-Match Tactical Checklist */}
+      <PreMatchChecklist
+        profile={profile}
+        metrics={metrics}
+        weaknesses={weaknesses}
+        strengths={strengths}
+        onExploreOpening={onExploreOpening}
+        onPlayTwin={onPlayTwin}
+      />
+
+      {/* Strategic Preparation: Weaknesses to Exploit vs Strengths to Avoid */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#f4d8cd]/12">
+            <div>
+              <h3 className="text-base font-display font-semibold text-[#f4d8cd]">
+                Puntos débiles a explotar
+              </h3>
+              <p className="text-xs text-[#f4d8cd]/60 mt-0.5">
+                Líneas donde obtiene menor porcentaje de puntos
+              </p>
+            </div>
+          </div>
+
+          {weaknesses.length === 0 ? (
+            <p className="py-8 text-sm text-[#f4d8cd]/65 text-center">
+              Aún no hay suficientes repeticiones con &lt;50% de efectividad en esta muestra. Prueba ampliar a 150 partidas.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#f4d8cd]/10 mt-1">
+              {[...weakAsBlack.slice(0, 3), ...weakAsWhite.slice(0, 3)].slice(0, 5).map((op) => (
+                <div
+                  key={op.key}
+                  className="py-3 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-xs text-[#f4d8cd]/60">
+                      <span className="font-mono text-[#edb183]">{op.eco}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {op.color === 'white'
+                          ? `${profile.username} con Blancas`
+                          : `${profile.username} con Negras`}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{op.games} p.</span>
+                    </div>
+                    <div className="text-sm font-medium text-[#f4d8cd] truncate mt-0.5">
+                      {op.name}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right">
+                      <div className="text-sm font-mono font-semibold tabular-nums text-[#f15152]">
+                        {op.scoreRate.toFixed(1)}%
+                      </div>
+                      <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/50">
+                        {op.wins}V-{op.draws}E-{op.losses}D
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onExploreOpening(op)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Estudio
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#f4d8cd]/12">
+            <div>
+              <h3 className="text-base font-display font-semibold text-[#f4d8cd]">
+                Sus armas más peligrosas (evitar)
+              </h3>
+              <p className="text-xs text-[#f4d8cd]/60 mt-0.5">
+                Esquemas donde domina con mayor efectividad
+              </p>
+            </div>
+          </div>
+
+          {strengths.length === 0 ? (
+            <p className="py-8 text-sm text-[#f4d8cd]/65 text-center">
+              Sin aperturas destacadas por encima del 52% con muestra mínima suficiente.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#f4d8cd]/10 mt-1">
+              {strengths.slice(0, 5).map((op) => (
+                <div
+                  key={op.key}
+                  className="py-3 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-xs text-[#f4d8cd]/60">
+                      <span className="font-mono text-[#edb183]">{op.eco}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {op.color === 'white'
+                          ? `${profile.username} con Blancas`
+                          : `${profile.username} con Negras`}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{op.games} p.</span>
+                    </div>
+                    <div className="text-sm font-medium text-[#f4d8cd] truncate mt-0.5">
+                      {op.name}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right">
+                      <div className="text-sm font-mono font-semibold tabular-nums text-[#edb183]">
+                        {op.scoreRate.toFixed(1)}%
+                      </div>
+                      <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/50">
+                        {op.wins}V-{op.draws}E-{op.losses}D
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onExploreOpening(op)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#f4d8cd] bg-[#151b19] hover:bg-[#1c2321] border border-[#f4d8cd]/15 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Revisar
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Gambits & Traps Used / Suffered */}
+      <GambitsTrapsPanel
+        playerUsername={profile.username}
+        gambits={gambits}
+        onExploreLine={onExploreOpening}
+      />
+
+      {/* Detailed Time Management & Impulsivity */}
+      <TimeManagementPanel
+        playerUsername={profile.username}
+        report={timeReport}
+        analyzing={timeAnalyzing}
+      />
+
+      {/* Frequent Opponents Head-to-Head */}
+      <FrequentOpponentsPanel
+        playerUsername={profile.username}
+        platform={profile.platform}
+        games={games}
+        onWatchGame={onWatchGame}
+        onScoutOpponent={onScoutOpponent}
+        onFilterGamesByOpponent={onFilterGamesByOpponent}
+      />
+
+      {/* Elo Trajectory & Terminations */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
+                Tendencia de Elo por velocidad
+              </h3>
+              <p className="text-[11px] text-[#f4d8cd]/55 mt-0.5">
+                {activeEloView === 'all'
+                  ? 'Comparativa de todos los ritmos en la muestra'
+                  : `Evolución en ${speedConfigs.find((s) => s.key === activeEloView)?.label || ''}`}
+              </p>
+            </div>
+
+            {availableEloSpeeds.length > 1 && (
+              <div className="flex items-center gap-0.5 p-0.5 bg-[#151b19] rounded-md border border-[#f4d8cd]/10">
+                <button
+                  type="button"
+                  onClick={() => setEloSpeedView('all')}
+                  className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors whitespace-nowrap ${
+                    activeEloView === 'all'
+                      ? 'bg-[#e75a7c] text-[#1c2321]'
+                      : 'text-[#f4d8cd]/65 hover:text-[#f4d8cd]'
+                  }`}
+                >
+                  Todas
+                </button>
+                {availableEloSpeeds.map((sp) => (
+                  <button
+                    key={sp.key}
+                    type="button"
+                    onClick={() => setEloSpeedView(sp.key)}
+                    className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors whitespace-nowrap ${
+                      activeEloView === sp.key
+                        ? 'bg-[#edb183] text-[#1c2321]'
+                        : 'text-[#f4d8cd]/65 hover:text-[#f4d8cd]'
+                    }`}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {allDisplayedPoints.length > 0 ? (
+            <>
+              <div className="relative">
+                <svg
+                  viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                  className="w-full h-36 overflow-visible"
+                >
+                  <line
+                    x1="12"
+                    y1={16}
+                    x2={chartWidth - 12}
+                    y2={16}
+                    stroke="rgba(244,216,205,0.10)"
+                    strokeDasharray="3 3"
+                  />
+                  <line
+                    x1="12"
+                    y1={chartHeight / 2}
+                    x2={chartWidth - 12}
+                    y2={chartHeight / 2}
+                    stroke="rgba(244,216,205,0.08)"
+                    strokeDasharray="3 3"
+                  />
+                  <line
+                    x1="12"
+                    y1={chartHeight - 16}
+                    x2={chartWidth - 12}
+                    y2={chartHeight - 16}
+                    stroke="rgba(244,216,205,0.14)"
+                    strokeDasharray="3 3"
+                  />
+
+                  <text
+                    x="12"
+                    y="12"
+                    fill="rgba(244,216,205,0.45)"
+                    fontSize="10"
+                    fontFamily="monospace"
+                  >
+                    {Math.round(maxR)}
+                  </text>
+                  <text
+                    x="12"
+                    y={chartHeight - 3}
+                    fill="rgba(244,216,205,0.45)"
+                    fontSize="10"
+                    fontFamily="monospace"
+                  >
+                    {Math.round(minR)}
+                  </text>
+
+                  {renderedSpeedSeries.map((series) =>
+                    series.coords.length > 1 ? (
+                      <polyline
+                        key={series.key}
+                        fill="none"
+                        stroke={series.color}
+                        strokeWidth={activeEloView === 'all' ? '2.1' : '2.5'}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity={activeEloView === 'all' ? 0.92 : 1}
+                        points={series.polyline}
+                      />
+                    ) : series.coords.length === 1 ? (
+                      <circle
+                        key={series.key}
+                        cx={series.coords[0].x}
+                        cy={series.coords[0].y}
+                        r="3.5"
+                        fill={series.color}
+                      />
+                    ) : null
+                  )}
+                </svg>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#f4d8cd]/10">
+                {availableEloSpeeds.map((sp) => {
+                  const pts = metrics.ratingTrendBySpeed[sp.key];
+                  const first = pts[0]?.rating ?? 0;
+                  const last = pts[pts.length - 1]?.rating ?? 0;
+                  const diff = last - first;
+                  const isFocused = activeEloView === sp.key;
+
+                  return (
+                    <button
+                      key={sp.key}
+                      type="button"
+                      onClick={() =>
+                        setEloSpeedView((prev) => (prev === sp.key ? 'all' : sp.key))
+                      }
+                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors ${
+                        isFocused
+                          ? 'bg-[#151b19] border-[#edb183]/45'
+                          : 'bg-[#151b19]/60 border-[#f4d8cd]/8 hover:border-[#f4d8cd]/20'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#f4d8cd]/85 truncate">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: sp.color }}
+                        />
+                        {sp.label}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums shrink-0">
+                        <span className="text-[#f4d8cd]">{last}</span>
+                        {pts.length > 1 && (
+                          <span
+                            className={`ml-1 ${
+                              diff > 0
+                                ? 'text-[#edb183]'
+                                : diff < 0
+                                ? 'text-[#f15152]'
+                                : 'text-[#f4d8cd]/50'
+                            }`}
+                          >
+                            {diff > 0 ? `+${diff}` : diff}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="h-36 flex items-center justify-center text-xs text-[#f4d8cd]/50">
+              Datos de Elo insuficientes.
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between">
+          <div>
+            <h3 className="text-sm font-display font-semibold text-[#f4d8cd] mb-1">
+              Finalización de partidas
+            </h3>
+            <p className="text-[11px] text-[#f4d8cd]/55 mb-4">
+              Desglose de victorias y derrotas de {profile.username} según el desenlace
+            </p>
+          </div>
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[#f4d8cd]/65">Mate (V / D)</span>
+              <span className="font-mono tabular-nums text-[#f4d8cd]">
+                <span className="text-[#edb183]">{term.checkmateWins}</span> /{' '}
+                <span className="text-[#f15152]">{term.checkmateLosses}</span>
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#f4d8cd]/65">Abandono (V / D)</span>
+              <span className="font-mono tabular-nums text-[#f4d8cd]">
+                <span className="text-[#edb183]">{term.resignWins}</span> /{' '}
+                <span className="text-[#f15152]">{term.resignLosses}</span>
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#f4d8cd]/65">Por tiempo (V / D)</span>
+              <span className="font-mono tabular-nums text-[#f4d8cd]">
+                <span className="text-[#edb183]">{term.timeoutWins}</span> /{' '}
+                <span className="text-[#f15152]">{term.timeoutLosses}</span>
+              </span>
+            </div>
+            <div className="flex items-center justify-between pt-3 border-t border-[#f4d8cd]/12">
+              <span className="text-[#f4d8cd]/65">Total V / E / D</span>
+              <span className="font-mono tabular-nums text-[#f4d8cd] font-semibold">
+                {totalWins} / {term.draws} / {totalLosses}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Weekday & Hourly Activity */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-6 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
+                Actividad por día de la semana
+              </h3>
+              <p className="text-[11px] text-[#f4d8cd]/55 mt-0.5">
+                Días con mayor volumen de partidas y efectividad de {profile.username}
+              </p>
+            </div>
+            {mostActiveWeekday && mostActiveWeekday.games > 0 && (
+              <span className="text-xs font-mono tabular-nums text-[#edb183]">
+                Pico: {mostActiveWeekday.fullLabel} ({mostActiveWeekday.games} p.)
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-7 gap-2 items-end h-36 pt-5">
+            {weekdayList.map((day) => {
+              const heightPct =
+                day.games > 0 ? Math.max(14, (day.games / maxWeekdayGames) * 100) : 4;
+              const isPeak = mostActiveWeekday?.day === day.day && day.games > 0;
+              const barColor =
+                day.games === 0
+                  ? 'bg-[#151b19]'
+                  : day.scoreRate >= 55
+                  ? 'bg-[#edb183]'
+                  : day.scoreRate < 45
+                  ? 'bg-[#f15152]'
+                  : 'bg-[#e75a7c]';
+
+              return (
+                <div
+                  key={day.day}
+                  className="flex flex-col items-center justify-end h-full gap-1.5"
+                  title={`${day.fullLabel}: ${day.games} partidas (${day.wins}V-${day.draws}E-${day.losses}D · ${day.scoreRate.toFixed(0)}% pts)`}
+                >
+                  <span className="text-[10px] font-mono tabular-nums text-[#f4d8cd]/70">
+                    {day.games > 0 ? day.games : '0'}
+                  </span>
+                  <div className="w-full flex-1 flex items-end">
+                    <div
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full rounded-t-sm transition-all ${barColor} ${
+                        isPeak ? 'ring-1 ring-[#f4d8cd]/65' : ''
+                      }`}
+                    />
+                  </div>
+                  <div className="text-center">
+                    <div
+                      className={`text-[11px] font-medium ${
+                        isPeak ? 'text-[#edb183]' : 'text-[#f4d8cd]/80'
+                      }`}
+                    >
+                      {day.label}
+                    </div>
+                    <div className="text-[10px] font-mono tabular-nums text-[#f4d8cd]/45">
+                      {day.games > 0 ? `${Math.round(day.scoreRate)}%` : '—'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="pt-3 border-t border-[#f4d8cd]/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#f4d8cd]/70">
+            <span>
+              Fin de semana (Sáb–Dom):{' '}
+              <strong className="font-mono text-[#f4d8cd]">{weekendPct}%</strong> de sus partidas
+            </span>
+            {bestWeekday && (
+              <span>
+                Mejor rendimiento:{' '}
+                <strong className="text-[#edb183]">
+                  {bestWeekday.fullLabel} ({bestWeekday.scoreRate.toFixed(0)}%)
+                </strong>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
+                Actividad por hora (local)
+              </h3>
+              <p className="text-[11px] text-[#f4d8cd]/55 mt-0.5">
+                Franjas horarias donde más juega y rinde {profile.username}
+              </p>
+            </div>
+            <span className="text-xs text-[#f4d8cd]/60 font-mono">00h – 23h</span>
+          </div>
+          <div>
+            <div className="h-36 flex items-end gap-1 pt-4">
+              {metrics.hourlyActivity.map((bucket) => {
+                const heightPct =
+                  bucket.games > 0 ? Math.max(12, (bucket.games / maxHourGames) * 100) : 4;
+                const barColor =
+                  bucket.games === 0
+                    ? 'bg-[#151b19]'
+                    : bucket.scoreRate >= 55
+                    ? 'bg-[#edb183]'
+                    : bucket.scoreRate < 45
+                    ? 'bg-[#f15152]'
+                    : 'bg-[#e75a7c]';
+
+                return (
+                  <div
+                    key={bucket.hour}
+                    className="flex-1 flex flex-col items-center justify-end h-full group relative"
+                    title={`${bucket.hour}:00h — ${bucket.games} partidas (${bucket.scoreRate.toFixed(0)}% efectividad)`}
+                  >
+                    <div
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full rounded-t-sm transition-opacity ${barColor}`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 flex justify-between text-[10px] font-mono text-[#f4d8cd]/45">
+              <span>00h</span>
+              <span>06h</span>
+              <span>12h</span>
+              <span>18h</span>
+              <span>23h</span>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-[#f4d8cd]/10 flex flex-wrap items-center gap-4 text-[11px] text-[#f4d8cd]/60">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#edb183]" />
+              &ge;55% pts
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#e75a7c]" />
+              45–54% pts
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#f15152]" />
+              &lt;45% pts
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
