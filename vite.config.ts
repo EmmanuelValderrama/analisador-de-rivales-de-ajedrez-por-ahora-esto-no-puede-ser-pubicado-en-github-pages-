@@ -5,7 +5,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const isGhPages = process.env.GITHUB_PAGES === 'true';
   return {
+    base: isGhPages ? './' : '/',
     plugins: [
       react(),
       tailwindcss(),

@@ -471,8 +471,14 @@ export function computePsychologicalMetrics(
   let curLossStreak = 0;
   let curWinStreak = 0;
 
-  let postLossGames = 0;
-  let postLossPoints = 0;
+  let curSessionLossStreak = 0;
+  let maxSessionLossStreak = 0;
+  let sessionLossStreaks3Plus = 0;
+
+  const allPostLoss = { games: 0, wins: 0, draws: 0, losses: 0, points: 0 };
+  const nonAllPostLoss = { games: 0, points: 0 };
+  const sessionPostLoss = { games: 0, wins: 0, draws: 0, losses: 0, points: 0 };
+  const nonSessionPostLoss = { games: 0, points: 0 };
   let totalPoints = 0;
 
   const hourBuckets = Array.from({ length: 24 }, (_, hour) => ({
@@ -556,22 +562,59 @@ export function computePsychologicalMetrics(
       }
     }
 
-    if (i > 0 && chronological[i - 1].result === 'loss') {
-      postLossGames += 1;
-      postLossPoints += pts;
+    const prevGame = i > 0 ? chronological[i - 1] : null;
+    const isSameSession =
+      prevGame !== null &&
+      prevGame.endTime > 0 &&
+      g.endTime > 0 &&
+      g.endTime - prevGame.endTime >= 0 &&
+      g.endTime - prevGame.endTime <= 45 * 60;
+
+    if (prevGame && prevGame.result === 'loss') {
+      allPostLoss.games += 1;
+      allPostLoss.points += pts;
+      if (g.result === 'win') allPostLoss.wins += 1;
+      else if (g.result === 'draw') allPostLoss.draws += 1;
+      else allPostLoss.losses += 1;
+
+      if (isSameSession) {
+        sessionPostLoss.games += 1;
+        sessionPostLoss.points += pts;
+        if (g.result === 'win') sessionPostLoss.wins += 1;
+        else if (g.result === 'draw') sessionPostLoss.draws += 1;
+        else sessionPostLoss.losses += 1;
+      } else {
+        nonSessionPostLoss.games += 1;
+        nonSessionPostLoss.points += pts;
+      }
+    } else {
+      nonAllPostLoss.games += 1;
+      nonAllPostLoss.points += pts;
+      nonSessionPostLoss.games += 1;
+      nonSessionPostLoss.points += pts;
     }
 
     if (g.result === 'loss') {
       curLossStreak += 1;
       curWinStreak = 0;
       if (curLossStreak > maxLossStreak) maxLossStreak = curLossStreak;
+
+      curSessionLossStreak = isSameSession ? curSessionLossStreak + 1 : 1;
+      if (curSessionLossStreak > maxSessionLossStreak) {
+        maxSessionLossStreak = curSessionLossStreak;
+      }
+      if (curSessionLossStreak === 3) {
+        sessionLossStreaks3Plus += 1;
+      }
     } else if (g.result === 'win') {
       curWinStreak += 1;
       curLossStreak = 0;
+      curSessionLossStreak = 0;
       if (curWinStreak > maxWinStreak) maxWinStreak = curWinStreak;
     } else {
       curWinStreak = 0;
       curLossStreak = 0;
+      curSessionLossStreak = 0;
     }
 
     if (g.playerRating > 0) {
@@ -653,15 +696,57 @@ export function computePsychologicalMetrics(
       : 'Versátil';
 
   const baseWinRate = total > 0 ? (totalPoints / total) * 100 : 0;
-  const postLossWinRate = postLossGames >= 3 ? (postLossPoints / postLossGames) * 100 : null;
+
+  const scope: PsychologicalMetrics['tiltDetails']['scope'] =
+    sessionPostLoss.games >= 5
+      ? 'session'
+      : allPostLoss.games >= 5
+      ? 'all'
+      : 'insufficient';
+
+  const activePostLoss = scope === 'session' ? sessionPostLoss : allPostLoss;
+  const activeBaseline = scope === 'session' ? nonSessionPostLoss : nonAllPostLoss;
+
+  const baselineNoPriorLossRate =
+    activeBaseline.games >= 3
+      ? (activeBaseline.points / activeBaseline.games) * 100
+      : baseWinRate;
+
+  const postLossScoreRate =
+    activePostLoss.games > 0
+      ? (activePostLoss.points / activePostLoss.games) * 100
+      : null;
+
+  const postLossWinRate = scope === 'insufficient' ? null : postLossScoreRate;
+  const deltaPct =
+    scope !== 'insufficient' && postLossScoreRate !== null
+      ? postLossScoreRate - baselineNoPriorLossRate
+      : null;
+  const backToBackLossRate =
+    activePostLoss.games > 0
+      ? (activePostLoss.losses / activePostLoss.games) * 100
+      : null;
 
   let tiltRisk: PsychologicalMetrics['tiltRisk'] = 'Bajo';
-  if (postLossWinRate !== null) {
-    const drop = baseWinRate - postLossWinRate;
-    if (drop >= 9 || maxLossStreak >= 5) tiltRisk = 'Alto';
-    else if (drop >= 4 || maxLossStreak >= 3) tiltRisk = 'Moderado';
-  } else if (maxLossStreak >= 4) {
-    tiltRisk = 'Moderado';
+  if (scope === 'insufficient') {
+    if (maxSessionLossStreak >= 5) tiltRisk = 'Moderado';
+  } else if (deltaPct !== null && backToBackLossRate !== null) {
+    const drop = -deltaPct; // positive = worsens after losing
+    if (drop <= 0.5 && sessionLossStreaks3Plus <= 1) {
+      tiltRisk = 'Bajo';
+    } else if (
+      (drop >= 8 && activePostLoss.games >= 6) ||
+      (drop >= 5 && backToBackLossRate >= 58 && activePostLoss.games >= 6) ||
+      (sessionLossStreaks3Plus >= 2 && drop >= 4)
+    ) {
+      tiltRisk = 'Alto';
+    } else if (
+      drop >= 3.5 ||
+      (drop >= 1.5 && backToBackLossRate >= 54 && activePostLoss.games >= 6) ||
+      (sessionLossStreaks3Plus >= 2 && drop >= 1)
+    ) {
+      tiltRisk = 'Moderado';
+    }
   }
 
   const totalLosses = checkmateLosses + resignLosses + timeoutLosses;
@@ -679,6 +764,19 @@ export function computePsychologicalMetrics(
     postLossWinRate,
     baseWinRate,
     maxLossStreak,
+    tiltDetails: {
+      scope,
+      postLossGames: activePostLoss.games,
+      postLossWins: activePostLoss.wins,
+      postLossDraws: activePostLoss.draws,
+      postLossLosses: activePostLoss.losses,
+      postLossScoreRate,
+      baselineNoPriorLossRate,
+      deltaPct,
+      backToBackLossRate,
+      sessionLossStreaks3Plus,
+      maxSessionLossStreak,
+    },
     maxWinStreak,
     currentStreak,
     clockTroubleRate,

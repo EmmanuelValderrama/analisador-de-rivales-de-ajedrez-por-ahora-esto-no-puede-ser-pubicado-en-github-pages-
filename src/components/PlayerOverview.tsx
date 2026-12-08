@@ -11,12 +11,22 @@ import { PreMatchChecklist } from './PreMatchChecklist';
 import { GambitsTrapsPanel } from './GambitsTrapsPanel';
 import { TimeManagementPanel } from './TimeManagementPanel';
 import { FrequentOpponentsPanel } from './FrequentOpponentsPanel';
+import { RepertoireShiftsPanel } from './RepertoireShiftsPanel';
 import type { GambitsByRole } from '../utils/gambitDetector';
 import type { TimeManagementReport } from '../utils/timeAnalytics';
+import type { ParsedGameData } from '../utils/chessAnalytics';
+
+function formatHour12h(hour: number): string {
+  const normalized = ((hour % 24) + 24) % 24;
+  const period = normalized >= 12 ? 'PM' : 'AM';
+  const h12 = normalized % 12 === 0 ? 12 : normalized % 12;
+  return `${h12} ${period}`;
+}
 
 interface PlayerOverviewProps {
   profile: PlayerProfile;
   games: NormalizedGame[];
+  parsedMap: Map<string, ParsedGameData>;
   metrics: PsychologicalMetrics;
   weaknesses: OpeningSummary[];
   strengths: OpeningSummary[];
@@ -29,11 +39,13 @@ interface PlayerOverviewProps {
   onScoutOpponent: (username: string, platform: Platform) => void;
   onFilterGamesByOpponent: (opponentName: string) => void;
   onPlayTwin?: () => void;
+  onOpenQuiz?: () => void;
 }
 
 export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
   profile,
   games,
+  parsedMap,
   metrics,
   weaknesses,
   strengths,
@@ -46,6 +58,7 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
   onScoutOpponent,
   onFilterGamesByOpponent,
   onPlayTwin,
+  onOpenQuiz,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [eloSpeedView, setEloSpeedView] = useState<
@@ -209,16 +222,28 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
-              {onPlayTwin && (
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={onPlayTwin}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Jugar contra su gemelo
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
+              {(onPlayTwin || onOpenQuiz) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {onPlayTwin && (
+                    <button
+                      type="button"
+                      onClick={onPlayTwin}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Jugar contra su gemelo
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {onOpenQuiz && (
+                    <button
+                      type="button"
+                      onClick={onOpenQuiz}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Quiz: Acierta la refutación
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -280,27 +305,96 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
           </div>
         </div>
 
-        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
+        <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65">
             <span>Riesgo de tilt tras derrota</span>
             <Flame className="w-4 h-4 text-[#e75a7c]/80" />
           </div>
-          <div>
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-2xl font-mono font-bold tabular-nums text-[#f4d8cd]">
-                {metrics.tiltRisk}
-              </span>
-              {metrics.postLossWinRate !== null && (
-                <span className="text-xs font-mono tabular-nums text-[#f4d8cd]/65">
-                  {metrics.postLossWinRate.toFixed(0)}% tras perder
-                </span>
-              )}
-            </div>
-            <p className="mt-1.5 text-xs text-[#f4d8cd]/65 leading-relaxed">
-              Efectividad base: <span className="font-mono text-[#f4d8cd]">{metrics.baseWinRate.toFixed(1)}%</span> · Peor racha negativa:{' '}
-              <span className="font-mono text-[#f15152]">{metrics.maxLossStreak}</span> derrotas seguidas.
-            </p>
-          </div>
+          {(() => {
+            const td = metrics.tiltDetails;
+            const riskColor =
+              metrics.tiltRisk === 'Alto'
+                ? 'text-[#f15152]'
+                : metrics.tiltRisk === 'Moderado'
+                ? 'text-[#edb183]'
+                : 'text-[#f4d8cd]';
+            const deltaColor =
+              td.deltaPct === null
+                ? 'text-[#f4d8cd]/55'
+                : td.deltaPct <= -3.5
+                ? 'text-[#f15152]'
+                : td.deltaPct >= 0.5
+                ? 'text-[#edb183]'
+                : 'text-[#f4d8cd]/70';
+
+            return (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className={`text-2xl font-mono font-bold tabular-nums ${riskColor}`}>
+                    {metrics.tiltRisk}
+                  </span>
+                  {td.deltaPct !== null ? (
+                    <span className={`text-xs font-mono font-medium tabular-nums ${deltaColor}`}>
+                      {td.deltaPct >= 0 ? '+' : ''}
+                      {td.deltaPct.toFixed(1)} pts vs. normal
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/55">
+                      Muestra reducida ({td.postLossGames}p)
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 bg-[#1c2321]/75 border border-[#f4d8cd]/10 rounded-lg px-2.5 py-1.5">
+                  <div>
+                    <div className="text-[10px] text-[#f4d8cd]/55">Sin derrota previa</div>
+                    <div className="text-xs font-mono font-semibold tabular-nums text-[#f4d8cd]">
+                      {td.baselineNoPriorLossRate.toFixed(1)}%
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[#f4d8cd]/55">
+                      Tras perder ({td.scope === 'session' ? 'sesión' : 'sig.'} · {td.postLossGames}p)
+                    </div>
+                    <div className="text-xs font-mono font-semibold tabular-nums text-[#f4d8cd]">
+                      {td.postLossScoreRate !== null ? `${td.postLossScoreRate.toFixed(1)}%` : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-xs text-[#f4d8cd]/65 leading-relaxed">
+                  {td.postLossGames > 0 ? (
+                    <>
+                      <span className="font-mono text-[#f4d8cd]/85">
+                        {td.postLossWins}V·{td.postLossDraws}E·{td.postLossLosses}D
+                      </span>{' '}
+                      · Racha máx:{' '}
+                      <span className="font-mono text-[#f4d8cd]/85">
+                        {td.maxSessionLossStreak > 0
+                          ? `${td.maxSessionLossStreak}D en sesión`
+                          : `${metrics.maxLossStreak}D`}
+                      </span>
+                      {metrics.maxLossStreak > td.maxSessionLossStreak && td.maxSessionLossStreak > 0
+                        ? ` (${metrics.maxLossStreak}D global)`
+                        : ''}
+                      .{' '}
+                      {td.scope === 'insufficient'
+                        ? 'Aún faltan partidas tras derrota para confirmarlo.'
+                        : metrics.tiltRisk === 'Alto'
+                        ? 'Empeora claramente en caliente; aprieta si le ganas.'
+                        : metrics.tiltRisk === 'Moderado'
+                        ? 'Cede algo de nivel tras perder en la misma sesión.'
+                        : td.deltaPct !== null && td.deltaPct >= 1
+                        ? 'Se recupera bien: no baja su nivel tras perder.'
+                        : 'Mantiene casi intacto su rendimiento tras perder.'}
+                    </>
+                  ) : (
+                    'Sin derrotas previas en esta muestra para evaluar tilt.'
+                  )}
+                </p>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-3">
@@ -371,8 +465,9 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
               <h3 className="text-base font-display font-semibold text-[#f4d8cd]">
                 Puntos débiles a explotar
               </h3>
-              <p className="text-xs text-[#f4d8cd]/60 mt-0.5">
-                Líneas donde obtiene menor porcentaje de puntos
+              <p className="text-xs text-[#f4d8cd]/65 mt-0.5">
+                Líneas donde <span className="text-[#f4d8cd] font-medium">{profile.username}</span>{' '}
+                puntúa peor (el % es suyo; si él juega con Negras, búscala tú con Blancas)
               </p>
             </div>
           </div>
@@ -389,13 +484,16 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   className="py-3 flex items-center justify-between gap-4"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-[#f4d8cd]/60">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#f4d8cd]/65">
                       <span className="font-mono text-[#edb183]">{op.eco}</span>
                       <span aria-hidden="true">·</span>
                       <span>
                         {op.color === 'white'
                           ? `${profile.username} con Blancas`
                           : `${profile.username} con Negras`}
+                      </span>
+                      <span className="text-[#edb183]/90 font-medium">
+                        ({op.color === 'white' ? 'tú con Negras' : 'tú con Blancas'})
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{op.games} p.</span>
@@ -406,12 +504,15 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right">
+                    <div
+                      className="text-right"
+                      title={`Rendimiento de ${profile.username}: ${op.wins} victorias, ${op.draws} tablas, ${op.losses} derrotas`}
+                    >
                       <div className="text-sm font-mono font-semibold tabular-nums text-[#f15152]">
                         {op.scoreRate.toFixed(1)}%
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/50">
-                        {op.wins}V-{op.draws}E-{op.losses}D
+                        {op.wins}V-{op.draws}E-{op.losses}D ({profile.username})
                       </div>
                     </div>
                     <button
@@ -435,8 +536,9 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
               <h3 className="text-base font-display font-semibold text-[#f4d8cd]">
                 Sus armas más peligrosas (evitar)
               </h3>
-              <p className="text-xs text-[#f4d8cd]/60 mt-0.5">
-                Esquemas donde domina con mayor efectividad
+              <p className="text-xs text-[#f4d8cd]/65 mt-0.5">
+                Esquemas donde <span className="text-[#f4d8cd] font-medium">{profile.username}</span>{' '}
+                domina (evítalos cuando te toque el color opuesto)
               </p>
             </div>
           </div>
@@ -453,13 +555,16 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   className="py-3 flex items-center justify-between gap-4"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-[#f4d8cd]/60">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#f4d8cd]/65">
                       <span className="font-mono text-[#edb183]">{op.eco}</span>
                       <span aria-hidden="true">·</span>
                       <span>
                         {op.color === 'white'
                           ? `${profile.username} con Blancas`
                           : `${profile.username} con Negras`}
+                      </span>
+                      <span className="text-[#e75a7c] font-medium">
+                        ({op.color === 'white' ? 'tú con Negras' : 'tú con Blancas'})
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{op.games} p.</span>
@@ -470,12 +575,15 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right">
+                    <div
+                      className="text-right"
+                      title={`Rendimiento de ${profile.username}: ${op.wins} victorias, ${op.draws} tablas, ${op.losses} derrotas`}
+                    >
                       <div className="text-sm font-mono font-semibold tabular-nums text-[#edb183]">
                         {op.scoreRate.toFixed(1)}%
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/50">
-                        {op.wins}V-{op.draws}E-{op.losses}D
+                        {op.wins}V-{op.draws}E-{op.losses}D ({profile.username})
                       </div>
                     </div>
                     <button
@@ -499,6 +607,14 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
         playerUsername={profile.username}
         gambits={gambits}
         onExploreLine={onExploreOpening}
+      />
+
+      {/* Recent Repertoire Shifts Detector */}
+      <RepertoireShiftsPanel
+        playerUsername={profile.username}
+        games={games}
+        parsedMap={parsedMap}
+        onExploreOpening={onExploreOpening}
       />
 
       {/* Detailed Time Management & Impulsivity */}
@@ -830,7 +946,7 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                 Franjas horarias donde más juega y rinde {profile.username}
               </p>
             </div>
-            <span className="text-xs text-[#f4d8cd]/60 font-mono">00h – 23h</span>
+            <span className="text-xs text-[#f4d8cd]/60 font-mono">12 AM – 11 PM</span>
           </div>
           <div>
             <div className="h-36 flex items-end gap-1 pt-4">
@@ -841,16 +957,16 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   bucket.games === 0
                     ? 'bg-[#151b19]'
                     : bucket.scoreRate >= 55
-                    ? 'bg-[#edb183]'
+                    ? 'bg-emerald-500'
                     : bucket.scoreRate < 45
-                    ? 'bg-[#f15152]'
-                    : 'bg-[#e75a7c]';
+                    ? 'bg-red-500'
+                    : 'bg-yellow-400';
 
                 return (
                   <div
                     key={bucket.hour}
                     className="flex-1 flex flex-col items-center justify-end h-full group relative"
-                    title={`${bucket.hour}:00h — ${bucket.games} partidas (${bucket.scoreRate.toFixed(0)}% efectividad)`}
+                    title={`${formatHour12h(bucket.hour)} — ${bucket.games} partidas (${bucket.scoreRate.toFixed(0)}% efectividad)`}
                   >
                     <div
                       style={{ height: `${heightPct}%` }}
@@ -861,25 +977,25 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
               })}
             </div>
             <div className="mt-1.5 flex justify-between text-[10px] font-mono text-[#f4d8cd]/45">
-              <span>00h</span>
-              <span>06h</span>
-              <span>12h</span>
-              <span>18h</span>
-              <span>23h</span>
+              <span>12 AM</span>
+              <span>6 AM</span>
+              <span>12 PM</span>
+              <span>6 PM</span>
+              <span>11 PM</span>
             </div>
           </div>
 
           <div className="pt-3 border-t border-[#f4d8cd]/10 flex flex-wrap items-center gap-4 text-[11px] text-[#f4d8cd]/60">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#edb183]" />
+              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
               &ge;55% pts
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#e75a7c]" />
+              <span className="w-2.5 h-2.5 rounded-sm bg-yellow-400" />
               45–54% pts
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#f15152]" />
+              <span className="w-2.5 h-2.5 rounded-sm bg-red-500" />
               &lt;45% pts
             </span>
           </div>

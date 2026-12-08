@@ -20,6 +20,7 @@ import {
   type ParsedGameData,
 } from '../utils/chessAnalytics';
 import { translateOpeningName } from '../utils/ecoNamesEs';
+import { fetchMastersOpening } from '../utils/clientChessApi';
 import { ChessBoard } from './ChessBoard';
 
 interface StudioWorkspaceProps {
@@ -128,12 +129,11 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     if (!showMasters) return;
     let cancelled = false;
     setLoadingMasters(true);
-    fetch(`/api/masters?fen=${encodeURIComponent(currentFen)}`)
-      .then((r) => r.json())
+    fetchMastersOpening(currentFen)
       .then((data) => {
         if (cancelled) return;
-        setMastersMoves(Array.isArray(data.moves) ? data.moves : []);
-        setMastersOpening(data.opening?.name ? translateOpeningName(data.opening.name) : null);
+        setMastersMoves(data.moves);
+        setMastersOpening(data.openingName ? translateOpeningName(data.openingName) : null);
       })
       .catch(() => {
         if (!cancelled) setMastersMoves([]);

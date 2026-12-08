@@ -114,6 +114,19 @@ export interface PsychologicalMetrics {
   postLossWinRate: number | null;
   baseWinRate: number;
   maxLossStreak: number;
+  tiltDetails: {
+    scope: 'session' | 'all' | 'insufficient';
+    postLossGames: number;
+    postLossWins: number;
+    postLossDraws: number;
+    postLossLosses: number;
+    postLossScoreRate: number | null;
+    baselineNoPriorLossRate: number;
+    deltaPct: number | null;
+    backToBackLossRate: number | null;
+    sessionLossStreaks3Plus: number;
+    maxSessionLossStreak: number;
+  };
   maxWinStreak: number;
   currentStreak: { type: GameResult; count: number } | null;
   clockTroubleRate: number; // % of losses by timeout or under 15s

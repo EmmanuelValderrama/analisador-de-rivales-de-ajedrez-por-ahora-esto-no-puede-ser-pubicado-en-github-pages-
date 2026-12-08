@@ -6,6 +6,13 @@ import type {
   PsychologicalMetrics,
 } from '../types/chess';
 
+function formatHour12h(hour: number): string {
+  const normalized = ((hour % 24) + 24) % 24;
+  const period = normalized >= 12 ? 'PM' : 'AM';
+  const h12 = normalized % 12 === 0 ? 12 : normalized % 12;
+  return `${h12} ${period}`;
+}
+
 interface PreMatchChecklistProps {
   profile: PlayerProfile;
   metrics: PsychologicalMetrics;
@@ -130,6 +137,15 @@ export const PreMatchChecklist: React.FC<PreMatchChecklistProps> = ({
 
     // 6. Tilt & Streak vulnerability
     const hasTilt = metrics.tiltRisk === 'Alto' || metrics.tiltRisk === 'Moderado';
+    const td = metrics.tiltDetails;
+    const scopeText = td.scope === 'session' ? 'jugando en la misma sesión' : 'en la partida siguiente';
+    const tiltDetail =
+      td.deltaPct !== null && td.postLossScoreRate !== null
+        ? td.deltaPct <= -1
+          ? `Su efectividad baja del ${td.baselineNoPriorLossRate.toFixed(1)}% al ${td.postLossScoreRate.toFixed(1)}% (${td.deltaPct.toFixed(1)} pts) ${scopeText} (${td.postLossWins}V-${td.postLossDraws}E-${td.postLossLosses}D; racha máx. en sesión: ${td.maxSessionLossStreak}D).`
+          : `Mantiene un ${td.postLossScoreRate.toFixed(1)}% tras derrota frente al ${td.baselineNoPriorLossRate.toFixed(1)}% sin derrota previa ${scopeText} (${td.postLossWins}V-${td.postLossDraws}E-${td.postLossLosses}D; peor racha global: ${metrics.maxLossStreak}D).`
+        : `Muestra reducida tras derrota (${td.postLossGames} partidas); peor racha registrada: ${metrics.maxLossStreak} derrotas seguidas.`;
+
     list.push({
       id: 'beh-tilt',
       category: 'behavior',
@@ -137,10 +153,7 @@ export const PreMatchChecklist: React.FC<PreMatchChecklistProps> = ({
       title: hasTilt
         ? `Riesgo de tilt ${metrics.tiltRisk.toLowerCase()} tras derrota`
         : `Control emocional estable tras perder`,
-      detail:
-        metrics.postLossWinRate !== null
-          ? `Su efectividad baja del ${metrics.baseWinRate.toFixed(1)}% al ${metrics.postLossWinRate.toFixed(1)}% justo después de perder (peor racha: ${metrics.maxLossStreak} derrotas seguidas).`
-          : `Su peor racha registrada es de ${metrics.maxLossStreak} derrotas consecutivas.`,
+      detail: tiltDetail,
     });
 
     // 7. Color vulnerability & game length
@@ -169,7 +182,7 @@ export const PreMatchChecklist: React.FC<PreMatchChecklistProps> = ({
           id: 'beh-hour',
           category: 'behavior',
           severity: 'neutral',
-          title: `Franja horaria más floja alrededor de las ${worstHour.hour.toString().padStart(2, '0')}:00h`,
+          title: `Franja horaria más floja: ${formatHour12h(worstHour.hour)}`,
           detail: `En ${worstHour.games} partidas jugadas a esa hora su efectividad cae al ${worstHour.scoreRate.toFixed(1)}%.`,
         });
       }

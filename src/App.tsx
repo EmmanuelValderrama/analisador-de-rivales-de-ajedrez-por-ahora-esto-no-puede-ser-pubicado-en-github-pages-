@@ -32,6 +32,8 @@ import { EndgamesReport } from './components/EndgamesReport';
 import { StudioWorkspace } from './components/StudioWorkspace';
 import { TwinMatch } from './components/TwinMatch';
 import { GamesTable } from './components/GamesTable';
+import { RepertoireCrossView } from './components/RepertoireCrossView';
+import { PreMatchQuiz } from './components/PreMatchQuiz';
 import { detectGambitsAndTraps } from './utils/gambitDetector';
 import {
   analyzeEndgamesChunked,
@@ -41,8 +43,17 @@ import {
   analyzeTimeManagementChunked,
   type TimeManagementReport,
 } from './utils/timeAnalytics';
+import { startScoutStream, type ScoutStreamHandle } from './utils/clientChessApi';
 
-type ActiveTab = 'overview' | 'openings' | 'endgames' | 'studio' | 'twin' | 'games';
+type ActiveTab =
+  | 'overview'
+  | 'cross'
+  | 'quiz'
+  | 'openings'
+  | 'endgames'
+  | 'studio'
+  | 'twin'
+  | 'games';
 
 interface QuickPlayer {
   username: string;
@@ -90,6 +101,34 @@ function saveRecentOpponents(items: RecentOpponent[]) {
     window.localStorage.setItem(RECENT_OPPONENTS_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+const MY_PLAYER_KEY = 'jaquescout_my_player_v1';
+
+function loadSavedMyPlayer(): { username: string; platform: Platform } {
+  try {
+    const raw = window.localStorage.getItem(MY_PLAYER_KEY);
+    if (!raw) return { username: '', platform: 'chesscom' };
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.username === 'string' &&
+      (parsed.platform === 'chesscom' || parsed.platform === 'lichess')
+    ) {
+      return { username: parsed.username, platform: parsed.platform };
+    }
+  } catch {
+    // Ignore
+  }
+  return { username: '', platform: 'chesscom' };
+}
+
+function saveMyPlayer(username: string, platform: Platform) {
+  try {
+    window.localStorage.setItem(MY_PLAYER_KEY, JSON.stringify({ username, platform }));
+  } catch {
+    // Ignore
   }
 }
 
@@ -149,10 +188,23 @@ export default function App() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchWrapperRef = useRef<HTMLDivElement>(null);
-  const eventSourceRef = useRef<EventSource | null>(null);
+  const eventSourceRef = useRef<ScoutStreamHandle | null>(null);
   const activeRunIdRef = useRef<number>(0);
   const partialGamesRef = useRef<NormalizedGame[]>([]);
   const partialProfileRef = useRef<PlayerProfile | null>(null);
+
+  const [savedMyPlayer, setSavedMyPlayer] = useState<{ username: string; platform: Platform }>(
+    () => loadSavedMyPlayer()
+  );
+  const [myScoutData, setMyScoutData] = useState<ScoutResponse | null>(null);
+  const [myParsedMap, setMyParsedMap] = useState<Map<string, ParsedGameData>>(new Map());
+  const [myLoading, setMyLoading] = useState<boolean>(false);
+  const [myProgressText, setMyProgressText] = useState<string | null>(null);
+  const [myError, setMyError] = useState<string | null>(null);
+  const myEventSourceRef = useRef<ScoutStreamHandle | null>(null);
+  const myRunIdRef = useRef<number>(0);
+  const myPartialGamesRef = useRef<NormalizedGame[]>([]);
+  const myPartialProfileRef = useRef<PlayerProfile | null>(null);
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -319,25 +371,19 @@ export default function App() {
       parsedCount: 0,
     });
 
-    const params = new URLSearchParams({
-      platform: targetPlatform,
-      username: clean,
-      timeClass: targetTimeClass,
-      limit: String(targetLimit),
-    });
-
-    const es = new EventSource(`/api/scout-stream?${params.toString()}`);
-    eventSourceRef.current = es;
-
-    es.onmessage = (evt) => {
-      if (activeRunIdRef.current !== runId) {
-        es.close();
-        return;
-      }
-
-      try {
-        const msg = JSON.parse(evt.data);
-        if (msg.type === 'profile') {
+    const handle = startScoutStream(
+      {
+        platform: targetPlatform,
+        username: clean,
+        timeClass: targetTimeClass,
+        limit: targetLimit,
+      },
+      {
+        onProfile: (msg) => {
+          if (activeRunIdRef.current !== runId) {
+            handle.close();
+            return;
+          }
           partialProfileRef.current = msg.profile;
           setProgress({
             phase: 'downloading',
@@ -347,8 +393,13 @@ export default function App() {
             totalArchives: msg.totalArchives,
             parsedCount: 0,
           });
-        } else if (msg.type === 'games') {
-          if (Array.isArray(msg.games) && msg.games.length > 0) {
+        },
+        onGames: (msg) => {
+          if (activeRunIdRef.current !== runId) {
+            handle.close();
+            return;
+          }
+          if (msg.games.length > 0) {
             partialGamesRef.current.push(...msg.games);
           }
           setProgress((prev) => ({
@@ -359,8 +410,9 @@ export default function App() {
             totalArchives: msg.totalArchives ?? prev?.totalArchives,
             parsedCount: 0,
           }));
-        } else if (msg.type === 'done') {
-          es.close();
+        },
+        onDone: () => {
+          if (activeRunIdRef.current !== runId) return;
           eventSourceRef.current = null;
           if (partialProfileRef.current) {
             finalizeAnalysis(runId, partialProfileRef.current, [...partialGamesRef.current]);
@@ -368,30 +420,21 @@ export default function App() {
             setLoading(false);
             setProgress(null);
           }
-        } else if (msg.type === 'error') {
-          es.close();
+        },
+        onError: (message) => {
+          if (activeRunIdRef.current !== runId) return;
           eventSourceRef.current = null;
-          setError(msg.error || 'No pudimos obtener los datos del jugador.');
-          setLoading(false);
-          setProgress(null);
-        }
-      } catch {
-        // Ignore malformed SSE chunk
+          if (partialProfileRef.current && partialGamesRef.current.length > 0) {
+            finalizeAnalysis(runId, partialProfileRef.current, [...partialGamesRef.current]);
+          } else {
+            setError(message || 'No pudimos obtener los datos del jugador.');
+            setLoading(false);
+            setProgress(null);
+          }
+        },
       }
-    };
-
-    es.onerror = () => {
-      if (activeRunIdRef.current !== runId) return;
-      es.close();
-      eventSourceRef.current = null;
-      if (partialProfileRef.current && partialGamesRef.current.length > 0) {
-        finalizeAnalysis(runId, partialProfileRef.current, [...partialGamesRef.current]);
-      } else {
-        setError('Error de conexión al consultar la plataforma. Inténtalo de nuevo.');
-        setLoading(false);
-        setProgress(null);
-      }
-    };
+    );
+    eventSourceRef.current = handle;
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -403,6 +446,128 @@ export default function App() {
     setPlatform(qp.platform);
     setUsername(qp.username);
     runScout(qp.username, qp.platform, timeClass, limit);
+  };
+
+  const finalizeMyRepertoire = async (
+    runId: number,
+    profile: PlayerProfile,
+    collectedGames: NormalizedGame[]
+  ) => {
+    if (myRunIdRef.current !== runId) return;
+    if (collectedGames.length === 0) {
+      setMyError(
+        `El usuario "${profile.username}" existe, pero no tiene partidas estándar en ese ritmo.`
+      );
+      setMyLoading(false);
+      setMyProgressText(null);
+      return;
+    }
+
+    setMyProgressText(`Analizando tus ${collectedGames.length.toLocaleString('es-ES')} partidas...`);
+    const parsed = await parseGamesChunked(collectedGames, undefined, (done) => {
+      if (myRunIdRef.current !== runId) return;
+      setMyProgressText(
+        `Analizando tu repertorio: ${done.toLocaleString('es-ES')} / ${collectedGames.length.toLocaleString('es-ES')} partidas`
+      );
+    });
+    if (myRunIdRef.current !== runId) return;
+
+    saveMyPlayer(profile.username, profile.platform);
+    setSavedMyPlayer({ username: profile.username, platform: profile.platform });
+    setMyParsedMap(parsed);
+    setMyScoutData({
+      profile,
+      games: collectedGames,
+      fetchedAt: Date.now(),
+      sourceGameCount: collectedGames.length,
+    });
+    setMyLoading(false);
+    setMyProgressText(null);
+  };
+
+  const loadMyRepertoire = (
+    targetUsername: string,
+    targetPlatform: Platform,
+    targetTimeClass: TimeClass,
+    targetLimit: number
+  ) => {
+    const clean = targetUsername.trim();
+    if (!clean) return;
+
+    if (myEventSourceRef.current) {
+      myEventSourceRef.current.close();
+      myEventSourceRef.current = null;
+    }
+
+    const runId = Date.now();
+    myRunIdRef.current = runId;
+    myPartialGamesRef.current = [];
+    myPartialProfileRef.current = null;
+
+    setMyLoading(true);
+    setMyError(null);
+    setMyProgressText(`Conectando con ${targetPlatform === 'chesscom' ? 'Chess.com' : 'Lichess'}...`);
+
+    const handle = startScoutStream(
+      {
+        platform: targetPlatform,
+        username: clean,
+        timeClass: targetTimeClass,
+        limit: targetLimit,
+      },
+      {
+        onProfile: (msg) => {
+          if (myRunIdRef.current !== runId) {
+            handle.close();
+            return;
+          }
+          myPartialProfileRef.current = msg.profile;
+          setMyProgressText(`Descargando partidas de ${msg.profile.username}...`);
+        },
+        onGames: (msg) => {
+          if (myRunIdRef.current !== runId) {
+            handle.close();
+            return;
+          }
+          if (msg.games.length > 0) {
+            myPartialGamesRef.current.push(...msg.games);
+          }
+          setMyProgressText(
+            `Descargando tu historial: ${myPartialGamesRef.current.length.toLocaleString('es-ES')} partidas`
+          );
+        },
+        onDone: () => {
+          if (myRunIdRef.current !== runId) return;
+          myEventSourceRef.current = null;
+          if (myPartialProfileRef.current) {
+            finalizeMyRepertoire(
+              runId,
+              myPartialProfileRef.current,
+              [...myPartialGamesRef.current]
+            );
+          } else {
+            setMyLoading(false);
+            setMyProgressText(null);
+          }
+        },
+        onError: (message) => {
+          if (myRunIdRef.current !== runId) return;
+          myEventSourceRef.current = null;
+          if (myPartialProfileRef.current && myPartialGamesRef.current.length > 0) {
+            finalizeMyRepertoire(
+              runId,
+              myPartialProfileRef.current,
+              [...myPartialGamesRef.current]
+            );
+          } else {
+            setMyError(message || 'No se pudo cargar tu historial.');
+            setMyLoading(false);
+            setMyProgressText(null);
+          }
+        },
+      }
+    );
+    myEventSourceRef.current = handle;
   };
 
   const handleResetToSearch = () => {
@@ -493,6 +658,23 @@ export default function App() {
     }
     return computeOpeningsSummary(scoutData.games, parsedMap);
   }, [scoutData, parsedMap]);
+
+  const myWhiteTree = useMemo(() => {
+    if (!myScoutData?.games) return new Map();
+    return buildOpeningTree(myScoutData.games, myParsedMap, 'white');
+  }, [myScoutData, myParsedMap]);
+
+  const myBlackTree = useMemo(() => {
+    if (!myScoutData?.games) return new Map();
+    return buildOpeningTree(myScoutData.games, myParsedMap, 'black');
+  }, [myScoutData, myParsedMap]);
+
+  const myOpeningsSummary = useMemo(() => {
+    if (!myScoutData?.games) {
+      return { white: [], black: [], weaknesses: [], strengths: [] };
+    }
+    return computeOpeningsSummary(myScoutData.games, myParsedMap);
+  }, [myScoutData, myParsedMap]);
 
   const psychMetrics = useMemo(() => {
     if (!scoutData?.games) return null;
@@ -738,6 +920,8 @@ export default function App() {
               {(
                 [
                   { id: 'overview', label: 'Resumen' },
+                  { id: 'cross', label: 'Tú vs. Rival' },
+                  { id: 'quiz', label: 'Quiz' },
                   { id: 'openings', label: 'Aperturas' },
                   { id: 'endgames', label: 'Finales' },
                   { id: 'studio', label: 'Estudio' },
@@ -900,6 +1084,8 @@ export default function App() {
               {(
                 [
                   { id: 'overview', label: 'Resumen' },
+                  { id: 'cross', label: 'Tú vs. Rival' },
+                  { id: 'quiz', label: 'Quiz' },
                   { id: 'openings', label: 'Aperturas' },
                   { id: 'endgames', label: 'Finales' },
                   { id: 'studio', label: 'Estudio' },
@@ -1245,6 +1431,7 @@ export default function App() {
               <PlayerOverview
                 profile={scoutData.profile}
                 games={scoutData.games}
+                parsedMap={parsedMap}
                 metrics={psychMetrics}
                 weaknesses={openingsSummary.weaknesses}
                 strengths={openingsSummary.strengths}
@@ -1265,6 +1452,56 @@ export default function App() {
                   setActiveTab('games');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+                onPlayTwin={() => {
+                  setActiveTab('twin');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onOpenQuiz={() => {
+                  setActiveTab('quiz');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
+
+            {activeTab === 'cross' && (
+              <RepertoireCrossView
+                rivalProfile={scoutData.profile}
+                rivalGames={scoutData.games}
+                rivalWhiteTree={whiteTree}
+                rivalBlackTree={blackTree}
+                rivalOpenings={openingsSummary}
+                myProfile={myScoutData?.profile ?? null}
+                myGames={myScoutData?.games ?? []}
+                myWhiteTree={myWhiteTree}
+                myBlackTree={myBlackTree}
+                myOpenings={myOpeningsSummary}
+                myLoading={myLoading}
+                myProgressText={myProgressText}
+                myError={myError}
+                savedMyUsername={savedMyPlayer.username}
+                savedMyPlatform={savedMyPlayer.platform}
+                onLoadMyRepertoire={loadMyRepertoire}
+                onOpenLineInStudio={(path, userColor) => {
+                  setSelectedGame(null);
+                  setStudioInitColor(userColor === 'white' ? 'black' : 'white');
+                  setStudioInitPath(path);
+                  setActiveTab('studio');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onWatchGame={handleWatchGame}
+              />
+            )}
+
+            {activeTab === 'quiz' && (
+              <PreMatchQuiz
+                profile={scoutData.profile}
+                games={scoutData.games}
+                parsedMap={parsedMap}
+                gambits={gambitsByRole}
+                weaknesses={openingsSummary.weaknesses}
+                whiteTree={whiteTree}
+                blackTree={blackTree}
+                onInspectGameInStudio={handleInspectEndgameInStudio}
                 onPlayTwin={() => {
                   setActiveTab('twin');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
