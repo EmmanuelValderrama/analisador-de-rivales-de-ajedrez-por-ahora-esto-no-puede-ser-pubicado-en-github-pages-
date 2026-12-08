@@ -194,7 +194,11 @@ function normalizeChessComArchiveGames(
         ? g.time_class
         : 'blitz';
 
-    if (timeClassFilter !== 'all' && mappedClass !== timeClassFilter) continue;
+    if (timeClassFilter === 'no_bullet') {
+      if (mappedClass === 'bullet') continue;
+    } else if (timeClassFilter !== 'all' && mappedClass !== timeClassFilter) {
+      continue;
+    }
 
     const isWhite = g.white?.username?.toLowerCase() === cleanUser;
     const playerSide = isWhite ? g.white : g.black;
@@ -394,7 +398,9 @@ async function startServer() {
         if (limit > 0) {
           params.set('max', String(limit));
         }
-        if (timeClass !== 'all') {
+        if (timeClass === 'no_bullet') {
+          params.set('perfType', 'blitz,rapid,classical');
+        } else if (timeClass !== 'all') {
           params.set('perfType', timeClass);
         } else {
           params.set('perfType', 'bullet,blitz,rapid,classical');
@@ -549,7 +555,12 @@ async function startServer() {
           clocks: 'true',
           evals: 'false',
           moves: 'true',
-          perfType: timeClass !== 'all' ? timeClass : 'bullet,blitz,rapid,classical',
+          perfType:
+            timeClass === 'no_bullet'
+              ? 'blitz,rapid,classical'
+              : timeClass !== 'all'
+              ? timeClass
+              : 'bullet,blitz,rapid,classical',
         });
         const gamesRes = await fetchWithRetry(
           `https://lichess.org/api/games/user/${encodeURIComponent(userId)}?${params.toString()}`,

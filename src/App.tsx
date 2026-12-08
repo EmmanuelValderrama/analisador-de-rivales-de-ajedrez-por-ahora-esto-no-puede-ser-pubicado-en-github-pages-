@@ -16,7 +16,7 @@ import type {
   Platform,
   PlayerProfile,
   ScoutResponse,
-  TimeClass,
+  ScoutTimeFilter,
 } from './types/chess';
 import {
   buildOpeningTree,
@@ -146,7 +146,7 @@ const HERO_DEMO_FEN = 'r1bqkb1r/1p2pppp/p1np1n2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R w K
 export default function App() {
   const [platform, setPlatform] = useState<Platform>('chesscom');
   const [username, setUsername] = useState('');
-  const [timeClass, setTimeClass] = useState<TimeClass>('all');
+  const [timeClass, setTimeClass] = useState<ScoutTimeFilter>('all');
   // 0 = Todas las partidas (sin límite)
   const [limit, setLimit] = useState<number>(0);
 
@@ -341,7 +341,7 @@ export default function App() {
   const runScout = async (
     targetUsername: string,
     targetPlatform: Platform,
-    targetTimeClass: TimeClass = timeClass,
+    targetTimeClass: ScoutTimeFilter = timeClass,
     targetLimit: number = limit
   ) => {
     const clean = targetUsername.trim();
@@ -488,7 +488,7 @@ export default function App() {
   const loadMyRepertoire = (
     targetUsername: string,
     targetPlatform: Platform,
-    targetTimeClass: TimeClass,
+    targetTimeClass: ScoutTimeFilter,
     targetLimit: number
   ) => {
     const clean = targetUsername.trim();
@@ -1040,11 +1040,12 @@ export default function App() {
 
               <select
                 value={timeClass}
-                onChange={(e) => setTimeClass(e.target.value as TimeClass)}
+                onChange={(e) => setTimeClass(e.target.value as ScoutTimeFilter)}
                 aria-label="Ritmo de juego"
                 className="px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
               >
                 <option value="all">Todos los ritmos</option>
+                <option value="no_bullet">Todos menos Bullet</option>
                 <option value="bullet">Bullet</option>
                 <option value="blitz">Blitz</option>
                 <option value="rapid">Rápidas</option>
@@ -1166,11 +1167,12 @@ export default function App() {
                     <div className="flex items-center gap-2">
                       <select
                         value={timeClass}
-                        onChange={(e) => setTimeClass(e.target.value as TimeClass)}
+                        onChange={(e) => setTimeClass(e.target.value as ScoutTimeFilter)}
                         aria-label="Filtrar por ritmo"
                         className="px-3 py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
                       >
                         <option value="all">Todos los ritmos</option>
+                        <option value="no_bullet">Todos menos Bullet</option>
                         <option value="bullet">Bullet</option>
                         <option value="blitz">Blitz</option>
                         <option value="rapid">Rápidas</option>

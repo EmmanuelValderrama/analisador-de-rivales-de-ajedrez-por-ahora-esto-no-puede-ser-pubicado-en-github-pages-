@@ -4,8 +4,8 @@ import type {
   NormalizedGame,
   Platform,
   PlayerProfile,
+  ScoutTimeFilter,
   TerminationType,
-  TimeClass,
 } from '../types/chess';
 
 export function isStaticPagesMode(): boolean {
@@ -198,7 +198,11 @@ function normalizeChessComArchiveGames(
         ? g.time_class
         : 'blitz';
 
-    if (timeClassFilter !== 'all' && mappedClass !== timeClassFilter) continue;
+    if (timeClassFilter === 'no_bullet') {
+      if (mappedClass === 'bullet') continue;
+    } else if (timeClassFilter !== 'all' && mappedClass !== timeClassFilter) {
+      continue;
+    }
 
     const isWhite = g.white?.username?.toLowerCase() === cleanUser;
     const playerSide = isWhite ? g.white : g.black;
@@ -368,7 +372,7 @@ function runDirectScout(
   options: {
     platform: Platform;
     username: string;
-    timeClass: TimeClass;
+    timeClass: ScoutTimeFilter;
     limit: number;
   },
   callbacks: ScoutStreamCallbacks
@@ -406,7 +410,14 @@ function runDirectScout(
           moves: 'true',
         });
         if (limit > 0) params.set('max', String(limit));
-        params.set('perfType', timeClass !== 'all' ? timeClass : 'bullet,blitz,rapid,classical');
+        params.set(
+          'perfType',
+          timeClass === 'no_bullet'
+            ? 'blitz,rapid,classical'
+            : timeClass !== 'all'
+            ? timeClass
+            : 'bullet,blitz,rapid,classical'
+        );
 
         const gamesRes = await fetchWithRetry(
           `https://lichess.org/api/games/user/${encodeURIComponent(userId)}?${params.toString()}`,
@@ -535,7 +546,7 @@ export function startScoutStream(
   options: {
     platform: Platform;
     username: string;
-    timeClass: TimeClass;
+    timeClass: ScoutTimeFilter;
     limit: number;
   },
   callbacks: ScoutStreamCallbacks

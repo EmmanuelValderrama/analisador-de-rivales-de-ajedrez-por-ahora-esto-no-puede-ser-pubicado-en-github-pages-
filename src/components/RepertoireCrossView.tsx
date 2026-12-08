@@ -14,7 +14,7 @@ import type {
   OpeningSummary,
   Platform,
   PlayerProfile,
-  TimeClass,
+  ScoutTimeFilter,
   TreeMoveStat,
 } from '../types/chess';
 import {
@@ -41,7 +41,7 @@ interface RepertoireCrossViewProps {
   onLoadMyRepertoire: (
     username: string,
     platform: Platform,
-    timeClass: TimeClass,
+    timeClass: ScoutTimeFilter,
     limit: number
   ) => void;
   onOpenLineInStudio: (
@@ -137,7 +137,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
 }) => {
   const [myInputUsername, setMyInputUsername] = useState<string>(savedMyUsername);
   const [myInputPlatform, setMyInputPlatform] = useState<Platform>(savedMyPlatform);
-  const [myTimeClass, setMyTimeClass] = useState<TimeClass>('all');
+  const [myTimeClass, setMyTimeClass] = useState<ScoutTimeFilter>('all');
   const [myLimit, setMyLimit] = useState<number>(500);
 
   const [scenarioColor, setScenarioColor] = useState<'white' | 'black'>('white');
@@ -300,11 +300,12 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
 
           <select
             value={myTimeClass}
-            onChange={(e) => setMyTimeClass(e.target.value as TimeClass)}
+            onChange={(e) => setMyTimeClass(e.target.value as ScoutTimeFilter)}
             aria-label="Tu ritmo de juego"
             className="px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
           >
             <option value="all">Todos los ritmos</option>
+            <option value="no_bullet">Todos menos Bullet</option>
             <option value="bullet">Bullet</option>
             <option value="blitz">Blitz</option>
             <option value="rapid">Rápidas</option>

@@ -2,6 +2,8 @@ export type Platform = 'chesscom' | 'lichess';
 
 export type TimeClass = 'all' | 'bullet' | 'blitz' | 'rapid' | 'classical';
 
+export type ScoutTimeFilter = TimeClass | 'no_bullet';
+
 export type GameResult = 'win' | 'loss' | 'draw';
 
 export type TerminationType =
