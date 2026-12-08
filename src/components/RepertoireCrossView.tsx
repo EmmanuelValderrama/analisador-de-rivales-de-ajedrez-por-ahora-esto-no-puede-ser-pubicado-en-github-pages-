@@ -243,11 +243,19 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
           </div>
 
           {hasMyData && myProfile && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#151b19] border border-[#edb183]/35 text-xs shrink-0">
+            <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-[#151b19] border border-[#edb183]/35 text-xs shrink-0">
               <UserCheck className="w-3.5 h-3.5 text-[#edb183]" />
-              <span className="text-[#f4d8cd] font-semibold">{myProfile.username}</span>
+              <span className="text-[#f4d8cd] font-semibold">
+                Tú: {myProfile.username} ({myProfile.platform === 'chesscom' ? 'Chess.com' : 'Lichess'})
+              </span>
               <span className="text-[#f4d8cd]/55 font-mono tabular-nums">
-                · {myGames.length.toLocaleString('es-ES')} p.
+                · {myGames.length.toLocaleString('es-ES')} p. cargadas
+              </span>
+              <span className="text-[#f4d8cd]/35" aria-hidden="true">
+                |
+              </span>
+              <span className="text-[#e75a7c] font-medium">
+                Rival: {rivalProfile.username} ({rivalGames.length.toLocaleString('es-ES')} p.)
               </span>
             </div>
           )}
@@ -367,39 +375,94 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
       ) : (
         <>
           {/* Scenario Color Toggle (Explicit Attribution) */}
-          <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-[#f4d8cd]/75">
-              Escenario activo:{' '}
-              <strong className="text-[#f4d8cd]">
-                {scenarioColor === 'white'
-                  ? `${myProfile!.username} con Blancas vs. ${rivalProfile.username} con Negras`
-                  : `${myProfile!.username} con Negras vs. ${rivalProfile.username} con Blancas`}
-              </strong>
+          <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl px-5 py-4 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-[#f4d8cd]/80">
+                Escenario activo:{' '}
+                <strong className="text-[#f4d8cd]">
+                  {scenarioColor === 'white'
+                    ? `Tú (${myProfile!.username}) juegas con Blancas vs. ${rivalProfile.username} con Negras`
+                    : `Tú (${myProfile!.username}) juegas con Negras vs. ${rivalProfile.username} con Blancas`}
+                </strong>
+              </div>
+
+              <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+                <button
+                  type="button"
+                  onClick={() => setScenarioColor('white')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    scenarioColor === 'white'
+                      ? 'bg-[#f4d8cd] text-[#1c2321]'
+                      : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
+                  }`}
+                >
+                  Tú: Blancas vs. {rivalProfile.username}: Negras ({crossData.asWhite.collisions.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScenarioColor('black')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    scenarioColor === 'black'
+                      ? 'bg-[#edb183] text-[#1c2321]'
+                      : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
+                  }`}
+                >
+                  Tú: Negras vs. {rivalProfile.username}: Blancas ({crossData.asBlack.collisions.length})
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
-              <button
-                type="button"
-                onClick={() => setScenarioColor('white')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  scenarioColor === 'white'
-                    ? 'bg-[#f4d8cd] text-[#1c2321]'
-                    : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
-                }`}
-              >
-                Tú: Blancas · {rivalProfile.username}: Negras ({crossData.asWhite.collisions.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setScenarioColor('black')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  scenarioColor === 'black'
-                    ? 'bg-[#edb183] text-[#1c2321]'
-                    : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
-                }`}
-              >
-                Tú: Negras · {rivalProfile.username}: Blancas ({crossData.asBlack.collisions.length})
-              </button>
+            {/* Unambiguous Guide Strip */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-[#f4d8cd]/10 text-[11px] text-[#f4d8cd]/70 leading-relaxed">
+              <div className="bg-[#151b19]/65 rounded-lg px-3 py-2 border border-[#f4d8cd]/8">
+                <div className="font-semibold text-[#edb183] mb-0.5">
+                  1. Qué compara este cruce
+                </div>
+                Cruza tus partidas{' '}
+                <strong className="text-[#f4d8cd]">
+                  con {scenarioColor === 'white' ? 'Blancas' : 'Negras'}
+                </strong>{' '}
+                contra las de {rivalProfile.username}{' '}
+                <strong className="text-[#f4d8cd]">
+                  con {scenarioColor === 'white' ? 'Negras' : 'Blancas'}
+                </strong>{' '}
+                hasta la jugada 6 (≥2 partidas de cada uno por variante).
+              </div>
+
+              <div className="bg-[#151b19]/65 rounded-lg px-3 py-2 border border-[#f4d8cd]/8">
+                <div className="font-semibold text-[#edb183] mb-0.5">
+                  2. Cómo se calcula el % a tu favor
+                </div>
+                Promedia tu puntuación con lo que el rival concede:{' '}
+                <span className="font-mono text-[#f4d8cd]">(Tu % + (100% − Su %)) ÷ 2</span>.{' '}
+                <span className="text-[#f4d8cd]">≥58%</span> Ventaja clara ·{' '}
+                <span className="text-[#f4d8cd]">53–57%</span> Favorable ·{' '}
+                <span className="text-[#f4d8cd]">45–52%</span> Equilibrada ·{' '}
+                <span className="text-[#f15152]">≤44%</span> Evitar.
+              </div>
+
+              <div className="bg-[#151b19]/65 rounded-lg px-3 py-2 border border-[#f4d8cd]/8">
+                <div className="font-semibold text-[#edb183] mb-0.5">
+                  3. Cómo leer cada barra (V · E · D)
+                </div>
+                Cada barra refleja los resultados <strong className="text-[#f4d8cd]">propios</strong>{' '}
+                del jugador de esa columna:{' '}
+                <span className="inline-flex items-center gap-1 text-[#f4d8cd]">
+                  <span className="w-2 h-2 bg-white inline-block rounded-[2px]" />
+                  Victorias
+                </span>{' '}
+                ·{' '}
+                <span className="inline-flex items-center gap-1 text-[#f4d8cd]">
+                  <span className="w-2 h-2 bg-[#737373] inline-block rounded-[2px]" />
+                  Tablas
+                </span>{' '}
+                ·{' '}
+                <span className="inline-flex items-center gap-1 text-[#f4d8cd]">
+                  <span className="w-2 h-2 bg-[#09090b] border border-[#f4d8cd]/40 inline-block rounded-[2px]" />
+                  Derrotas
+                </span>
+                . Si el rival tiene mucha zona blanca, él suele ganar ahí.
+              </div>
             </div>
           </section>
 
@@ -414,8 +477,8 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <div className="text-2xl font-mono font-bold tabular-nums text-[#f4d8cd]">
                   {activeScenario.collisions.length}
                 </div>
-                <p className="mt-1 text-xs text-[#f4d8cd]/65">
-                  Líneas exactas compartidas ({activeScenario.ecoOverlaps.length} familias ECO en común).
+                <p className="mt-1 text-xs text-[#f4d8cd]/65 leading-relaxed">
+                  Secuencias exactas de jugadas compartidas en este color ({activeScenario.ecoOverlaps.length} familias ECO en común).
                 </p>
               </div>
             </div>
@@ -429,28 +492,37 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xl font-mono font-bold tabular-nums text-[#edb183]">
-                      {activeScenario.bestMatchup.expectedUserEdge.toFixed(0)}% índice
+                      {activeScenario.bestMatchup.expectedUserEdge.toFixed(0)}% a tu favor
                     </span>
                     <button
                       type="button"
                       onClick={() =>
                         onOpenLineInStudio(activeScenario.bestMatchup!.path, scenarioColor)
                       }
-                      className="text-[11px] font-semibold text-[#e75a7c] hover:text-[#f4d8cd] inline-flex items-center gap-0.5"
+                      className="text-[11px] font-semibold text-[#e75a7c] hover:text-[#f4d8cd] inline-flex items-center gap-0.5 shrink-0"
                     >
                       Estudio <ArrowUpRight className="w-3 h-3" />
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-[#f4d8cd]/80 truncate">
+                  <p className="mt-1 text-xs text-[#f4d8cd]/85 truncate font-mono">
                     {activeScenario.bestMatchup.movesText}
                   </p>
-                  <p className="text-[11px] text-[#f4d8cd]/55 font-mono">
-                    Tú {activeScenario.bestMatchup.myScoreRate.toFixed(0)}% vs{' '}
-                    {rivalProfile.username} {activeScenario.bestMatchup.rivalScoreRate.toFixed(0)}%
+                  <p className="mt-0.5 text-[11px] text-[#f4d8cd]/60 leading-snug">
+                    Tú sumas{' '}
+                    <span className="font-mono text-[#edb183]">
+                      {activeScenario.bestMatchup.myScoreRate.toFixed(0)}%
+                    </span>{' '}
+                    ({activeScenario.bestMatchup.myGames} p.) y {rivalProfile.username} solo{' '}
+                    <span className="font-mono text-[#f4d8cd]">
+                      {activeScenario.bestMatchup.rivalScoreRate.toFixed(0)}%
+                    </span>{' '}
+                    ({activeScenario.bestMatchup.rivalGames} p.).
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-[#f4d8cd]/55">Sin cruces suficientes con este color.</p>
+                <p className="text-xs text-[#f4d8cd]/55">
+                  Sin variantes compartidas con al menos 2 partidas por lado en este color.
+                </p>
               )}
             </div>
 
@@ -463,29 +535,36 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xl font-mono font-bold tabular-nums text-[#f15152]">
-                      {activeScenario.dangerMatchup.expectedUserEdge.toFixed(0)}% índice
+                      {activeScenario.dangerMatchup.expectedUserEdge.toFixed(0)}% a tu favor
                     </span>
                     <button
                       type="button"
                       onClick={() =>
                         onOpenLineInStudio(activeScenario.dangerMatchup!.path, scenarioColor)
                       }
-                      className="text-[11px] font-semibold text-[#edb183] hover:text-[#f4d8cd] inline-flex items-center gap-0.5"
+                      className="text-[11px] font-semibold text-[#edb183] hover:text-[#f4d8cd] inline-flex items-center gap-0.5 shrink-0"
                     >
                       Revisar <ArrowUpRight className="w-3 h-3" />
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-[#f4d8cd]/80 truncate">
+                  <p className="mt-1 text-xs text-[#f4d8cd]/85 truncate font-mono">
                     {activeScenario.dangerMatchup.movesText}
                   </p>
-                  <p className="text-[11px] text-[#f4d8cd]/55 font-mono">
-                    Tú {activeScenario.dangerMatchup.myScoreRate.toFixed(0)}% vs{' '}
-                    {rivalProfile.username} {activeScenario.dangerMatchup.rivalScoreRate.toFixed(0)}%
+                  <p className="mt-0.5 text-[11px] text-[#f4d8cd]/60 leading-snug">
+                    Tú sumas{' '}
+                    <span className="font-mono text-[#f15152]">
+                      {activeScenario.dangerMatchup.myScoreRate.toFixed(0)}%
+                    </span>{' '}
+                    ({activeScenario.dangerMatchup.myGames} p.) y {rivalProfile.username} logra{' '}
+                    <span className="font-mono text-[#f4d8cd]">
+                      {activeScenario.dangerMatchup.rivalScoreRate.toFixed(0)}%
+                    </span>{' '}
+                    ({activeScenario.dangerMatchup.rivalGames} p.).
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-[#f4d8cd]/60">
-                  No hay líneas compartidas claramente desfavorables en este color.
+                <p className="text-xs text-[#f4d8cd]/60 leading-relaxed">
+                  No hay líneas compartidas donde tu expectativa baje del 50% en este color.
                 </p>
               )}
             </div>
@@ -498,17 +577,17 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
               {crossData.directH2H.games.length > 0 ? (
                 <div>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-mono font-bold tabular-nums text-[#f4d8cd]">
-                      {crossData.directH2H.myWins}-{crossData.directH2H.draws}-
-                      {crossData.directH2H.rivalWins}
+                    <span className="text-xl font-mono font-bold tabular-nums text-[#f4d8cd]">
+                      {crossData.directH2H.myWins}V · {crossData.directH2H.draws}E ·{' '}
+                      {crossData.directH2H.rivalWins}D
                     </span>
                     <span className="text-xs font-mono text-[#edb183]">
-                      ({crossData.directH2H.myScoreRate.toFixed(0)}%)
+                      ({crossData.directH2H.myScoreRate.toFixed(0)}% tuyo)
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-[#f4d8cd]/60">
-                      {crossData.directH2H.games.length} partidas previas entre ustedes
+                      {crossData.directH2H.games.length} partidas directas entre ustedes
                     </span>
                     <button
                       type="button"
@@ -521,9 +600,15 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 </div>
               ) : (
                 <div>
-                  <div className="text-xl font-mono font-bold text-[#f4d8cd]">0 partidas</div>
-                  <p className="mt-1 text-xs text-[#f4d8cd]/60">
-                    Sin enfrentamientos previos en las muestras cargadas.
+                  <div className="text-xl font-mono font-bold text-[#f4d8cd]">0 enfrentamientos</div>
+                  <p className="mt-1 text-xs text-[#f4d8cd]/60 leading-relaxed">
+                    {myProfile!.platform !== rivalProfile.platform
+                      ? `Tú estás cargado en ${
+                          myProfile!.platform === 'chesscom' ? 'Chess.com' : 'Lichess'
+                        } y ${rivalProfile.username} en ${
+                          rivalProfile.platform === 'chesscom' ? 'Chess.com' : 'Lichess'
+                        }.`
+                      : `No hay partidas previas contra ${rivalProfile.username} en las ${myGames.length} cargadas de tu cuenta.`}
                   </p>
                 </div>
               )}
@@ -538,8 +623,11 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                   Variantes exactas donde coinciden sus repertorios
                 </h3>
                 <p className="text-xs text-[#f4d8cd]/60 mt-0.5">
-                  Compara tu efectividad ({myProfile!.username}) frente a la de {rivalProfile.username}{' '}
-                  en cada posición exacta compartida
+                  Secuencias exactas jugadas al menos 2 veces por ambos. Compara{' '}
+                  <span className="text-[#f4d8cd]">tus resultados</span> (con{' '}
+                  {scenarioColor === 'white' ? 'Blancas' : 'Negras'}) frente a los de{' '}
+                  <span className="text-[#f4d8cd]">{rivalProfile.username}</span> (con{' '}
+                  {scenarioColor === 'white' ? 'Negras' : 'Blancas'}) en esa misma posición.
                 </p>
               </div>
 
@@ -602,15 +690,16 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#f4d8cd]/12 text-[11px] font-medium text-[#f4d8cd]/60">
-                      <th className="pb-2.5 pr-3">Línea y apertura</th>
-                      <th className="pb-2.5 px-3 w-[180px]">
-                        Tú ({scenarioColor === 'white' ? 'Blancas' : 'Negras'})
+                      <th className="pb-2.5 pr-3">Línea exacta y apertura</th>
+                      <th className="pb-2.5 px-3 w-[195px]">
+                        Tus resultados ({scenarioColor === 'white' ? 'Blancas' : 'Negras'})
                       </th>
-                      <th className="pb-2.5 px-3 w-[180px]">
-                        {rivalProfile.username} ({scenarioColor === 'white' ? 'Negras' : 'Blancas'})
+                      <th className="pb-2.5 px-3 w-[195px]">
+                        Resultados de {rivalProfile.username} (
+                        {scenarioColor === 'white' ? 'Negras' : 'Blancas'})
                       </th>
-                      <th className="pb-2.5 px-3 text-right">Cruce</th>
-                      <th className="pb-2.5 pl-3 text-right">Estudio</th>
+                      <th className="pb-2.5 px-3 text-right">Pronóstico para ti</th>
+                      <th className="pb-2.5 pl-3 text-right">Practicar</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#f4d8cd]/10 text-xs">
@@ -630,36 +719,49 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
 
                           <td className="py-3 px-3">
                             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1">
-                              <span className="text-[#f4d8cd]">{col.myGames} p.</span>
-                              <span className="text-[#edb183]">{col.myScoreRate.toFixed(0)}% pts</span>
+                              <span className="text-[#f4d8cd]">
+                                {col.myGames} p. ({col.myWins}V·{col.myDraws}E·{col.myLosses}D)
+                              </span>
+                              <span className="text-[#edb183]">{col.myScoreRate.toFixed(0)}%</span>
                             </div>
                             {renderWdlBar(
                               col.myWins,
                               col.myDraws,
                               col.myLosses,
-                              `Tú: ${col.myWins}V - ${col.myDraws}E - ${col.myLosses}D`
+                              `Tus resultados con ${
+                                scenarioColor === 'white' ? 'Blancas' : 'Negras'
+                              }: ${col.myWins} victorias, ${col.myDraws} tablas, ${col.myLosses} derrotas (${col.myScoreRate.toFixed(
+                                1
+                              )}% de puntos)`
                             )}
                           </td>
 
                           <td className="py-3 px-3">
                             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1">
-                              <span className="text-[#f4d8cd]">{col.rivalGames} p.</span>
+                              <span className="text-[#f4d8cd]">
+                                {col.rivalGames} p. ({col.rivalWins}V·{col.rivalDraws}E·
+                                {col.rivalLosses}D)
+                              </span>
                               <span className="text-[#f4d8cd]/75">
-                                {col.rivalScoreRate.toFixed(0)}% pts
+                                {col.rivalScoreRate.toFixed(0)}%
                               </span>
                             </div>
                             {renderWdlBar(
                               col.rivalWins,
                               col.rivalDraws,
                               col.rivalLosses,
-                              `${rivalProfile.username}: ${col.rivalWins}V - ${col.rivalDraws}E - ${col.rivalLosses}D`
+                              `Resultados de ${rivalProfile.username} con ${
+                                scenarioColor === 'white' ? 'Negras' : 'Blancas'
+                              }: ${col.rivalWins} victorias suyas, ${col.rivalDraws} tablas, ${
+                                col.rivalLosses
+                              } derrotas suyas (${col.rivalScoreRate.toFixed(1)}% de puntos)`
                             )}
                           </td>
 
                           <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className={`font-semibold ${vMeta.textClass}`}>{vMeta.label}</div>
-                            <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/55">
-                              {col.expectedUserEdge.toFixed(0)}% esperado
+                            <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/60">
+                              {col.expectedUserEdge.toFixed(0)}% a tu favor
                             </div>
                           </td>
 
@@ -667,6 +769,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenLineInStudio(col.path, scenarioColor)}
+                              title="Abrir esta variante exacta en el Estudio"
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors"
                             >
                               Estudio
@@ -704,10 +807,12 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-4">
               <div className="pb-3 border-b border-[#f4d8cd]/12">
                 <h3 className="text-base font-display font-bold text-[#f4d8cd]">
-                  Coincidencias por apertura (ECO)
+                  Coincidencias por familia de apertura (ECO)
                 </h3>
                 <p className="text-xs text-[#f4d8cd]/60 mt-0.5">
-                  Esquemas generales donde coinciden aunque cambie el orden exacto de jugadas
+                  Agrupa todas las partidas bajo el mismo código ECO (≥2 partidas tuyas con{' '}
+                  {scenarioColor === 'white' ? 'Blancas' : 'Negras'} y ≥2 de {rivalProfile.username}{' '}
+                  con {scenarioColor === 'white' ? 'Negras' : 'Blancas'}), aunque cambie el orden exacto de jugadas.
                 </p>
               </div>
 
@@ -730,14 +835,14 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                           </div>
                         </div>
                         <span className="font-mono text-xs font-bold tabular-nums text-[#f4d8cd] shrink-0">
-                          {ov.expectedUserEdge.toFixed(0)}%
+                          {ov.expectedUserEdge.toFixed(0)}% a tu favor
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <div className="flex items-center justify-between text-[11px] font-mono mb-1 text-[#f4d8cd]/75">
-                            <span>Tú ({ov.myColor === 'white' ? 'B' : 'N'})</span>
+                            <span>Tú ({ov.myColor === 'white' ? 'Blancas' : 'Negras'})</span>
                             <span>
                               {ov.myOpening.games} p. · {ov.myOpening.scoreRate.toFixed(0)}%
                             </span>
@@ -746,13 +851,17 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                             ov.myOpening.wins,
                             ov.myOpening.draws,
                             ov.myOpening.losses,
-                            `Tú: ${ov.myOpening.wins}V-${ov.myOpening.draws}E-${ov.myOpening.losses}D`
+                            `Tus resultados en ${ov.name}: ${ov.myOpening.wins}V - ${ov.myOpening.draws}E - ${ov.myOpening.losses}D`
                           )}
+                          <div className="mt-1 text-[10px] font-mono text-[#f4d8cd]/50">
+                            {ov.myOpening.wins}V · {ov.myOpening.draws}E · {ov.myOpening.losses}D
+                          </div>
                         </div>
                         <div>
                           <div className="flex items-center justify-between text-[11px] font-mono mb-1 text-[#f4d8cd]/75">
                             <span>
-                              {rivalProfile.username} ({ov.rivalColor === 'white' ? 'B' : 'N'})
+                              {rivalProfile.username} (
+                              {ov.rivalColor === 'white' ? 'Blancas' : 'Negras'})
                             </span>
                             <span>
                               {ov.rivalOpening.games} p. · {ov.rivalOpening.scoreRate.toFixed(0)}%
@@ -762,8 +871,12 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                             ov.rivalOpening.wins,
                             ov.rivalOpening.draws,
                             ov.rivalOpening.losses,
-                            `${rivalProfile.username}: ${ov.rivalOpening.wins}V-${ov.rivalOpening.draws}E-${ov.rivalOpening.losses}D`
+                            `Resultados de ${rivalProfile.username} en ${ov.name}: ${ov.rivalOpening.wins}V - ${ov.rivalOpening.draws}E - ${ov.rivalOpening.losses}D`
                           )}
+                          <div className="mt-1 text-[10px] font-mono text-[#f4d8cd]/50">
+                            {ov.rivalOpening.wins}V · {ov.rivalOpening.draws}E ·{' '}
+                            {ov.rivalOpening.losses}D
+                          </div>
                         </div>
                       </div>
                     </div>
