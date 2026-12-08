@@ -314,7 +314,11 @@ function parseLichessGameLine(line: string, userIdLower: string): NormalizedGame
 
     const termination = mapLichessTermination(g.status);
     const speed: NormalizedGame['timeClass'] =
-      g.speed === 'bullet' || g.speed === 'blitz' || g.speed === 'rapid' || g.speed === 'classical'
+      g.speed === 'ultraBullet' || g.speed === 'bullet'
+        ? 'bullet'
+        : g.speed === 'correspondence'
+        ? 'classical'
+        : g.speed === 'blitz' || g.speed === 'rapid' || g.speed === 'classical'
         ? g.speed
         : 'blitz';
 
@@ -449,7 +453,11 @@ function runDirectScout(
             const trimmed = line.trim();
             if (!trimmed) continue;
             const parsed = parseLichessGameLine(trimmed, userIdLower);
-            if (parsed) {
+            if (
+              parsed &&
+              !(timeClass === 'no_bullet' && parsed.timeClass === 'bullet') &&
+              !(timeClass !== 'all' && timeClass !== 'no_bullet' && parsed.timeClass !== timeClass)
+            ) {
               batch.push(parsed);
               if (batch.length >= 60) {
                 callbacks.onGames({ games: batch, totalExpected });
@@ -461,7 +469,13 @@ function runDirectScout(
 
         if (buffer.trim() && !closed) {
           const parsed = parseLichessGameLine(buffer.trim(), userIdLower);
-          if (parsed) batch.push(parsed);
+          if (
+            parsed &&
+            !(timeClass === 'no_bullet' && parsed.timeClass === 'bullet') &&
+            !(timeClass !== 'all' && timeClass !== 'no_bullet' && parsed.timeClass !== timeClass)
+          ) {
+            batch.push(parsed);
+          }
         }
 
         if (batch.length > 0 && !closed) {

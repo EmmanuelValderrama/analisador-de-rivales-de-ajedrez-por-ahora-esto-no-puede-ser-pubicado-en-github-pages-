@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Play, Search } from 'lucide-react';
-import type { GameResult, NormalizedGame } from '../types/chess';
+import { Check, Download, ExternalLink, Play, Search } from 'lucide-react';
+import type { GameResult, NormalizedGame, Platform } from '../types/chess';
 import { translateOpeningName } from '../utils/ecoNamesEs';
+import { downloadOpponentPgn } from '../utils/pgnExport';
 
 interface GamesTableProps {
   games: NormalizedGame[];
   playerUsername: string;
+  platform?: Platform;
   initialSearchFilter?: string;
   onWatchGame: (game: NormalizedGame) => void;
 }
@@ -29,6 +31,7 @@ const SPEED_LABELS: Record<string, string> = {
 export const GamesTable: React.FC<GamesTableProps> = ({
   games,
   playerUsername,
+  platform,
   initialSearchFilter = '',
   onWatchGame,
 }) => {
@@ -36,6 +39,7 @@ export const GamesTable: React.FC<GamesTableProps> = ({
   const [colorFilter, setColorFilter] = useState<'all' | 'white' | 'black'>('all');
   const [searchText, setSearchText] = useState(initialSearchFilter);
   const [page, setPage] = useState(0);
+  const [exportedTag, setExportedTag] = useState<'all' | 'filtered' | null>(null);
   const pageSize = 100;
 
   useEffect(() => {
@@ -122,15 +126,73 @@ export const GamesTable: React.FC<GamesTableProps> = ({
           </div>
         </div>
 
-        <div className="relative w-full lg:w-72">
-          <Search className="w-3.5 h-3.5 text-[#f4d8cd]/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Buscar rival, apertura o ECO..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] placeholder:text-[#f4d8cd]/40 focus:outline-none focus:border-[#e75a7c]"
-          />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+          <div className="relative flex-1 lg:w-64">
+            <Search className="w-3.5 h-3.5 text-[#f4d8cd]/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Buscar rival, apertura o ECO..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] placeholder:text-[#f4d8cd]/40 focus:outline-none focus:border-[#e75a7c]"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {filtered.length > 0 && filtered.length < games.length && (
+              <button
+                type="button"
+                onClick={() => {
+                  const count = downloadOpponentPgn(filtered, playerUsername, platform, 'filtradas');
+                  if (count > 0) {
+                    setExportedTag('filtered');
+                    window.setTimeout(() => setExportedTag(null), 2500);
+                  }
+                }}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#f4d8cd] bg-[#151b19] hover:bg-[#1c2321] border border-[#edb183]/35 rounded-lg transition-colors whitespace-nowrap"
+                title="Descargar solo las partidas filtradas en un archivo .pgn"
+              >
+                {exportedTag === 'filtered' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    Filtradas ({filtered.length.toLocaleString('es-ES')})
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5 text-[#edb183]" />
+                    Filtradas ({filtered.length.toLocaleString('es-ES')})
+                  </>
+                )}
+              </button>
+            )}
+
+            {games.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const count = downloadOpponentPgn(games, playerUsername, platform);
+                  if (count > 0) {
+                    setExportedTag('all');
+                    window.setTimeout(() => setExportedTag(null), 2500);
+                  }
+                }}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap"
+                title={`Descargar todas las ${games.length.toLocaleString('es-ES')} partidas cargadas de ${playerUsername} en un archivo .pgn`}
+              >
+                {exportedTag === 'all' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    PGN descargado
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5" />
+                    Descargar PGN ({games.length.toLocaleString('es-ES')})
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

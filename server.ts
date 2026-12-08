@@ -309,7 +309,11 @@ function parseLichessGameLine(line: string, userIdLower: string): NormalizedGame
 
     const termination = mapLichessTermination(g.status);
     const speed: NormalizedGame['timeClass'] =
-      g.speed === 'bullet' || g.speed === 'blitz' || g.speed === 'rapid' || g.speed === 'classical'
+      g.speed === 'ultraBullet' || g.speed === 'bullet'
+        ? 'bullet'
+        : g.speed === 'correspondence'
+        ? 'classical'
+        : g.speed === 'blitz' || g.speed === 'rapid' || g.speed === 'classical'
         ? g.speed
         : 'blitz';
 
@@ -441,7 +445,11 @@ async function startServer() {
             const trimmed = line.trim();
             if (!trimmed) continue;
             const parsed = parseLichessGameLine(trimmed, userIdLower);
-            if (parsed) {
+            if (
+              parsed &&
+              !(timeClass === 'no_bullet' && parsed.timeClass === 'bullet') &&
+              !(timeClass !== 'all' && timeClass !== 'no_bullet' && parsed.timeClass !== timeClass)
+            ) {
               batch.push(parsed);
               totalFetched += 1;
               if (batch.length >= 60) {
@@ -454,7 +462,11 @@ async function startServer() {
 
         if (buffer.trim() && !closed) {
           const parsed = parseLichessGameLine(buffer.trim(), userIdLower);
-          if (parsed) {
+          if (
+            parsed &&
+            !(timeClass === 'no_bullet' && parsed.timeClass === 'bullet') &&
+            !(timeClass !== 'all' && timeClass !== 'no_bullet' && parsed.timeClass !== timeClass)
+          ) {
             batch.push(parsed);
             totalFetched += 1;
           }
@@ -573,7 +585,12 @@ async function startServer() {
           .map((l) => l.trim())
           .filter(Boolean)
           .map((l) => parseLichessGameLine(l, userIdLower))
-          .filter((g): g is NormalizedGame => Boolean(g));
+          .filter((g): g is NormalizedGame => {
+            if (!g) return false;
+            if (timeClass === 'no_bullet') return g.timeClass !== 'bullet';
+            if (timeClass !== 'all') return g.timeClass === timeClass;
+            return true;
+          });
         return res.json({ profile, games, fetchedAt: Date.now(), sourceGameCount: games.length });
       } else {
         const { cleanUser, profile, archives } = await getChessComProfileAndArchives(username);

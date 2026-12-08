@@ -1040,7 +1040,18 @@ export default function App() {
 
               <select
                 value={timeClass}
-                onChange={(e) => setTimeClass(e.target.value as ScoutTimeFilter)}
+                onChange={(e) => {
+                  const nextTime = e.target.value as ScoutTimeFilter;
+                  setTimeClass(nextTime);
+                  if (
+                    !loading &&
+                    scoutData &&
+                    username.trim().toLowerCase() === scoutData.profile.username.toLowerCase() &&
+                    platform === scoutData.profile.platform
+                  ) {
+                    runScout(username, platform, nextTime, limit);
+                  }
+                }}
                 aria-label="Ritmo de juego"
                 className="w-full lg:w-auto px-2.5 sm:px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
               >
@@ -1567,6 +1578,7 @@ export default function App() {
               <GamesTable
                 games={scoutData.games}
                 playerUsername={scoutData.profile.username}
+                platform={scoutData.profile.platform}
                 initialSearchFilter={gamesOpponentFilter}
                 onWatchGame={handleWatchGame}
               />
