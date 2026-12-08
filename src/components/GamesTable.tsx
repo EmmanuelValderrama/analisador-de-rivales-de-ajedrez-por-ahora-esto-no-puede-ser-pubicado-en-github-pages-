@@ -80,10 +80,10 @@ export const GamesTable: React.FC<GamesTableProps> = ({
   };
 
   return (
-    <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-4">
+    <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#f4d8cd]/12">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
             {(['all', 'win', 'draw', 'loss'] as const).map((r) => (
               <button
                 key={r}
@@ -100,7 +100,7 @@ export const GamesTable: React.FC<GamesTableProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
             {(['all', 'white', 'black'] as const).map((c) => (
               <button
                 key={c}
@@ -139,52 +139,19 @@ export const GamesTable: React.FC<GamesTableProps> = ({
           No hay partidas que coincidan con los filtros seleccionados.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[#f4d8cd]/12 text-[11px] font-medium text-[#f4d8cd]/60">
-                <th className="py-2.5 px-3">Fecha</th>
-                <th className="py-2.5 px-3">Ritmo</th>
-                <th className="py-2.5 px-3">Color de {playerUsername}</th>
-                <th className="py-2.5 px-3">Rival</th>
-                <th className="py-2.5 px-3">Apertura</th>
-                <th className="py-2.5 px-3">Resultado</th>
-                <th className="py-2.5 px-3 text-right">Estudio</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#f4d8cd]/10 text-xs">
-              {paginatedRows.map((g) => (
-                <tr
-                  key={g.id}
-                  onClick={() => onWatchGame(g)}
-                  className="hover:bg-[#1c2321]/55 cursor-pointer transition-colors"
-                >
-                  <td className="py-2.5 px-3 font-mono tabular-nums text-[#f4d8cd]/65 whitespace-nowrap">
-                    {formatDate(g.endTime)}
-                  </td>
-                  <td className="py-2.5 px-3 text-[#f4d8cd]/85 whitespace-nowrap">
-                    {SPEED_LABELS[g.timeClass] || g.timeClass}{' '}
-                    <span className="font-mono text-[#f4d8cd]/50">{g.timeControl}</span>
-                  </td>
-                  <td className="py-2.5 px-3 text-[#f4d8cd]/85 whitespace-nowrap">
-                    {g.playerColor === 'white' ? 'Blancas' : 'Negras'}{' '}
-                    <span className="font-mono tabular-nums text-[#f4d8cd]/50">
-                      ({g.playerRating})
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-[#f4d8cd] font-medium whitespace-nowrap">
-                    {g.opponentName}{' '}
-                    <span className="font-mono tabular-nums text-[#f4d8cd]/60 font-normal">
-                      ({g.opponentRating})
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-[#f4d8cd]/85 max-w-[260px] truncate">
-                    <span className="font-mono text-[#edb183] mr-1.5">{g.eco}</span>
-                    {translateOpeningName(g.openingName)}
-                  </td>
-                  <td className="py-2.5 px-3 whitespace-nowrap">
+        <>
+          {/* Mobile Card List */}
+          <div className="md:hidden flex flex-col divide-y divide-[#f4d8cd]/10">
+            {paginatedRows.map((g) => (
+              <div
+                key={g.id}
+                onClick={() => onWatchGame(g)}
+                className="py-3 flex flex-col gap-2 cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`font-medium ${
+                      className={`font-semibold ${
                         g.result === 'win'
                           ? 'text-[#edb183]'
                           : g.result === 'loss'
@@ -192,47 +159,153 @@ export const GamesTable: React.FC<GamesTableProps> = ({
                           : 'text-[#f4d8cd]/80'
                       }`}
                     >
-                      {g.result === 'win'
-                        ? 'Victoria'
-                        : g.result === 'loss'
-                        ? 'Derrota'
-                        : 'Tablas'}
+                      {g.result === 'win' ? 'Victoria' : g.result === 'loss' ? 'Derrota' : 'Tablas'}
                     </span>
-                    <span className="text-[#f4d8cd]/50 ml-1.5">
-                      · {TERMINATION_LABELS[g.termination] || g.termination}
+                    <span className="text-[#f4d8cd]/50 truncate">
+                      · {SPEED_LABELS[g.timeClass] || g.timeClass} {g.timeControl}
                     </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onWatchGame(g);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-md transition-colors"
-                        title={`Reproducir partida de ${playerUsername}`}
-                      >
-                        <Play className="w-3 h-3" />
-                        Ver
-                      </button>
-                      <a
-                        href={g.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="p-1 text-[#f4d8cd]/60 hover:text-[#f4d8cd]"
-                        title="Abrir en plataforma original"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </td>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-[#f4d8cd]/55 shrink-0">
+                    {formatDate(g.endTime)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#f4d8cd]/85 truncate">
+                    {g.playerColor === 'white' ? 'Blancas' : 'Negras'} ({g.playerRating}) vs{' '}
+                    <strong className="text-[#f4d8cd]">{g.opponentName}</strong> ({g.opponentRating})
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] text-[#f4d8cd]/75 truncate">
+                    <span className="font-mono text-[#edb183] mr-1.5">{g.eco}</span>
+                    {translateOpeningName(g.openingName)}
+                  </div>
+                  <div className="inline-flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onWatchGame(g);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-md transition-colors"
+                    >
+                      <Play className="w-3 h-3" />
+                      Ver
+                    </button>
+                    <a
+                      href={g.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-1 text-[#f4d8cd]/60 hover:text-[#f4d8cd]"
+                      title="Abrir en plataforma original"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#f4d8cd]/12 text-[11px] font-medium text-[#f4d8cd]/60">
+                  <th className="py-2.5 px-3">Fecha</th>
+                  <th className="py-2.5 px-3">Ritmo</th>
+                  <th className="py-2.5 px-3">Color de {playerUsername}</th>
+                  <th className="py-2.5 px-3">Rival</th>
+                  <th className="py-2.5 px-3">Apertura</th>
+                  <th className="py-2.5 px-3">Resultado</th>
+                  <th className="py-2.5 px-3 text-right">Estudio</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[#f4d8cd]/10 text-xs">
+                {paginatedRows.map((g) => (
+                  <tr
+                    key={g.id}
+                    onClick={() => onWatchGame(g)}
+                    className="hover:bg-[#1c2321]/55 cursor-pointer transition-colors"
+                  >
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#f4d8cd]/65 whitespace-nowrap">
+                      {formatDate(g.endTime)}
+                    </td>
+                    <td className="py-2.5 px-3 text-[#f4d8cd]/85 whitespace-nowrap">
+                      {SPEED_LABELS[g.timeClass] || g.timeClass}{' '}
+                      <span className="font-mono text-[#f4d8cd]/50">{g.timeControl}</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-[#f4d8cd]/85 whitespace-nowrap">
+                      {g.playerColor === 'white' ? 'Blancas' : 'Negras'}{' '}
+                      <span className="font-mono tabular-nums text-[#f4d8cd]/50">
+                        ({g.playerRating})
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-[#f4d8cd] font-medium whitespace-nowrap">
+                      {g.opponentName}{' '}
+                      <span className="font-mono tabular-nums text-[#f4d8cd]/60 font-normal">
+                        ({g.opponentRating})
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-[#f4d8cd]/85 max-w-[260px] truncate">
+                      <span className="font-mono text-[#edb183] mr-1.5">{g.eco}</span>
+                      {translateOpeningName(g.openingName)}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`font-medium ${
+                          g.result === 'win'
+                            ? 'text-[#edb183]'
+                            : g.result === 'loss'
+                            ? 'text-[#f15152]'
+                            : 'text-[#f4d8cd]/80'
+                        }`}
+                      >
+                        {g.result === 'win'
+                          ? 'Victoria'
+                          : g.result === 'loss'
+                          ? 'Derrota'
+                          : 'Tablas'}
+                      </span>
+                      <span className="text-[#f4d8cd]/50 ml-1.5">
+                        · {TERMINATION_LABELS[g.termination] || g.termination}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onWatchGame(g);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-md transition-colors"
+                          title={`Reproducir partida de ${playerUsername}`}
+                        >
+                          <Play className="w-3 h-3" />
+                          Ver
+                        </button>
+                        <a
+                          href={g.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="p-1 text-[#f4d8cd]/60 hover:text-[#f4d8cd]"
+                          title="Abrir en plataforma original"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {filtered.length > pageSize && (

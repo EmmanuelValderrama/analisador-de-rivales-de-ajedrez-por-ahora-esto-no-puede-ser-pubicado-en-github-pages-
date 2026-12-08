@@ -311,10 +311,10 @@ export const FrequentOpponentsPanel: React.FC<FrequentOpponentsPanelProps> = ({
       )}
 
       {/* Filter & Sort Controls */}
-      <div className="px-5 py-3 border-b border-[#f4d8cd]/10 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="px-4 sm:px-5 py-3 border-b border-[#f4d8cd]/10 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           {summary.repeatOpponentsCount > 0 && (
-            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
               <button
                 type="button"
                 onClick={() => setOnlyRepeat(true)}
@@ -371,7 +371,7 @@ export const FrequentOpponentsPanel: React.FC<FrequentOpponentsPanelProps> = ({
           No hay rivales que coincidan con los filtros actuales.
         </div>
       ) : (
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>

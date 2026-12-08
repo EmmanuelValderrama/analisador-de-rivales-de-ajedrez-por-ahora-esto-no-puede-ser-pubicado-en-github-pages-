@@ -901,15 +901,15 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1c2321] text-[#f4d8cd] flex flex-col">
+    <div className="min-h-screen bg-[#1c2321] text-[#f4d8cd] flex flex-col overflow-x-hidden">
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
       <header className="sticky top-0 z-30 bg-[#1c2321]/95 backdrop-blur-md border-b border-[#f4d8cd]/12">
-        <div className="max-w-[1320px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
           {/* Zone 1: Single text element wordmark */}
           <button
             type="button"
             onClick={handleResetToSearch}
-            className="text-lg font-display font-bold tracking-tight text-[#f4d8cd] hover:text-[#edb183] transition-colors whitespace-nowrap shrink-0"
+            className="text-base sm:text-lg font-display font-bold tracking-tight text-[#f4d8cd] hover:text-[#edb183] transition-colors whitespace-nowrap shrink-0"
           >
             JaqueScout
           </button>
@@ -985,18 +985,18 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1320px] mx-auto px-6 py-8">
+      <main className="flex-1 w-full max-w-[1320px] mx-auto px-3 sm:px-6 py-4 sm:py-8">
         {hasDossier ? (
-          <div className="mb-6 flex flex-col gap-4">
+          <div className="mb-5 sm:mb-6 flex flex-col gap-3 sm:gap-4">
             <form
               onSubmit={handleSubmit}
-              className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-3 flex flex-wrap items-center gap-2.5"
+              className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-3 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 sm:gap-2.5"
             >
-              <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+              <div className="col-span-2 lg:w-auto flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
                 <button
                   type="button"
                   onClick={() => setPlatform('chesscom')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`flex-1 lg:flex-initial px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     platform === 'chesscom'
                       ? 'bg-[#e75a7c] text-[#1c2321]'
                       : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -1007,7 +1007,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPlatform('lichess')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`flex-1 lg:flex-initial px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     platform === 'lichess'
                       ? 'bg-[#e75a7c] text-[#1c2321]'
                       : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -1017,7 +1017,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div ref={searchWrapperRef} className="relative flex-1 min-w-[180px]">
+              <div ref={searchWrapperRef} className="col-span-2 lg:flex-1 relative min-w-0 lg:min-w-[180px]">
                 <Search className="w-4 h-4 text-[#f4d8cd]/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={searchInputRef}
@@ -1042,7 +1042,7 @@ export default function App() {
                 value={timeClass}
                 onChange={(e) => setTimeClass(e.target.value as ScoutTimeFilter)}
                 aria-label="Ritmo de juego"
-                className="px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+                className="w-full lg:w-auto px-2.5 sm:px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
               >
                 <option value="all">Todos los ritmos</option>
                 <option value="no_bullet">Todos menos Bullet</option>
@@ -1056,7 +1056,7 @@ export default function App() {
                 value={limit}
                 onChange={(e) => setLimit(Number(e.target.value))}
                 aria-label="Cantidad de partidas"
-                className="px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+                className="w-full lg:w-auto px-2.5 sm:px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
               >
                 <option value={0}>Todas las partidas</option>
                 <option value={100}>Últimas 100</option>
@@ -1067,7 +1067,7 @@ export default function App() {
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="col-span-2 lg:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 {loading ? (
                   <>
@@ -1081,7 +1081,7 @@ export default function App() {
             </form>
 
             {/* Mobile Tab Switcher */}
-            <div className="flex md:hidden items-center gap-1 p-1 bg-[#232b29] border border-[#f4d8cd]/12 rounded-lg overflow-x-auto">
+            <div className="flex md:hidden items-center gap-1.5 p-1.5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'overview', label: 'Resumen' },
@@ -1098,10 +1098,10 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
                       ? 'bg-[#e75a7c] text-[#1c2321]'
-                      : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
+                      : 'text-[#f4d8cd]/75 hover:text-[#f4d8cd]'
                   }`}
                 >
                   {tab.label}
@@ -1136,14 +1136,14 @@ export default function App() {
                 {/* Search Card */}
                 <form
                   onSubmit={handleSubmit}
-                  className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-4"
+                  className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-3.5 sm:gap-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+                    <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={() => setPlatform('chesscom')}
-                        className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        className={`flex-1 sm:flex-initial px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                           platform === 'chesscom'
                             ? 'bg-[#e75a7c] text-[#1c2321]'
                             : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -1154,7 +1154,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setPlatform('lichess')}
-                        className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        className={`flex-1 sm:flex-initial px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                           platform === 'lichess'
                             ? 'bg-[#e75a7c] text-[#1c2321]'
                             : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -1164,12 +1164,12 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                       <select
                         value={timeClass}
                         onChange={(e) => setTimeClass(e.target.value as ScoutTimeFilter)}
                         aria-label="Filtrar por ritmo"
-                        className="px-3 py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+                        className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
                       >
                         <option value="all">Todos los ritmos</option>
                         <option value="no_bullet">Todos menos Bullet</option>
@@ -1182,7 +1182,7 @@ export default function App() {
                         value={limit}
                         onChange={(e) => setLimit(Number(e.target.value))}
                         aria-label="Número de partidas"
-                        className="px-3 py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+                        className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
                       >
                         <option value={0}>Todas las partidas</option>
                         <option value={100}>Últimas 100</option>
@@ -1314,8 +1314,8 @@ export default function App() {
               </div>
 
               {/* Right Column: Interactive Chessboard Preview */}
-              <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-4">
-                <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65">
+              <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#f4d8cd]/65">
                   <span>Tablero de estudio interactivo</span>
                   <div className="flex items-center gap-2">
                     <div className="flex items-center gap-0.5 bg-[#151b19] border border-[#f4d8cd]/12 rounded-md p-0.5">
@@ -1363,9 +1363,9 @@ export default function App() {
                     setDemoIndex((i) => i + 1);
                   }}
                 />
-                <div className="flex items-center justify-between text-xs text-[#f4d8cd]/65 pt-2 border-t border-[#f4d8cd]/12">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#f4d8cd]/65 pt-2 border-t border-[#f4d8cd]/12">
                   <span>Siciliana Najdorf · B90</span>
-                  <span className="font-mono text-[#f4d8cd]/50">Flechas ← → o arrastra para mover</span>
+                  <span className="font-mono text-[#f4d8cd]/50">Toca o arrastra para mover</span>
                 </div>
               </div>
             </section>
@@ -1576,7 +1576,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-[#f4d8cd]/12 py-6 mt-12">
-        <div className="max-w-[1320px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#f4d8cd]/50">
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4 text-center sm:text-left text-xs text-[#f4d8cd]/50">
           <span>JaqueScout · Análisis público de partidas en Chess.com y Lichess</span>
           <span>Datos obtenidos en tiempo real mediante APIs públicas oficiales</span>
         </div>

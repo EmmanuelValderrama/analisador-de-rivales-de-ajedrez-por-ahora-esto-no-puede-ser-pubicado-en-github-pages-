@@ -14,11 +14,16 @@
     --blush-rose: #e75a7c;
   }
 
-  html {
+  html, body {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     background-color: var(--carbon-black);
     color: var(--almond-silk);
+    overflow-x: hidden;
+  }
+
+  button, select, input, a {
+    touch-action: manipulation;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -28,6 +33,14 @@
   .font-mono, .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 ::-webkit-scrollbar {

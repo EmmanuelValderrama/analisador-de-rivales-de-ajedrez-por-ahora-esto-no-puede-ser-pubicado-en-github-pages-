@@ -321,7 +321,7 @@ export const TwinMatch: React.FC<TwinMatchProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: Chessboard + Clocks */}
-      <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-3">
+      <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-3">
         {/* Opponent Twin Bar (Top) */}
         <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#151b19] border border-[#f4d8cd]/10">
           <div className="min-w-0">
@@ -448,7 +448,7 @@ export const TwinMatch: React.FC<TwinMatchProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => startNewGame(userColor === 'white' ? 'black' : 'white')}
@@ -472,7 +472,7 @@ export const TwinMatch: React.FC<TwinMatchProps> = ({
       </div>
 
       {/* Right: Twin Configuration, Status & Move Log */}
-      <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-5">
+      <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f4d8cd]/12">
           <div>
             <h2 className="text-lg font-display font-semibold text-[#f4d8cd]">

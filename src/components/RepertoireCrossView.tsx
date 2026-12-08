@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Clock,
   GitCompareArrows,
   RotateCw,
   Search,
   ShieldAlert,
   Sparkles,
   Swords,
+  Trophy,
   UserCheck,
 } from 'lucide-react';
 import type {
@@ -145,6 +147,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>('relevance');
   const [searchText, setSearchText] = useState<string>('');
   const [showAllCollisions, setShowAllCollisions] = useState<boolean>(false);
+  const [selectedHour, setSelectedHour] = useState<number>(() => new Date().getHours());
 
   const hasMyData = Boolean(myProfile && myGames.length > 0);
 
@@ -153,6 +156,8 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
     return computeRepertoireCross({
       myUsername: myProfile.username,
       rivalUsername: rivalProfile.username,
+      myProfile,
+      rivalProfile,
       myGames,
       rivalGames,
       myWhiteTree,
@@ -165,7 +170,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
   }, [
     myProfile,
     myGames,
-    rivalProfile.username,
+    rivalProfile,
     rivalGames,
     myWhiteTree,
     myBlackTree,
@@ -261,12 +266,12 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 sm:col-span-2 lg:w-auto">
             <button
               type="button"
               onClick={() => setMyInputPlatform('chesscom')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex-1 lg:flex-initial px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 myInputPlatform === 'chesscom'
                   ? 'bg-[#e75a7c] text-[#1c2321]'
                   : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -277,7 +282,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             <button
               type="button"
               onClick={() => setMyInputPlatform('lichess')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex-1 lg:flex-initial px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 myInputPlatform === 'lichess'
                   ? 'bg-[#e75a7c] text-[#1c2321]'
                   : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -287,7 +292,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             </button>
           </div>
 
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-0 sm:col-span-2 lg:min-w-[200px]">
             <Search className="w-4 h-4 text-[#f4d8cd]/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -302,7 +307,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             value={myTimeClass}
             onChange={(e) => setMyTimeClass(e.target.value as ScoutTimeFilter)}
             aria-label="Tu ritmo de juego"
-            className="px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+            className="w-full lg:w-auto px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
           >
             <option value="all">Todos los ritmos</option>
             <option value="no_bullet">Todos menos Bullet</option>
@@ -316,7 +321,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             value={myLimit}
             onChange={(e) => setMyLimit(Number(e.target.value))}
             aria-label="Tus partidas a analizar"
-            className="px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+            className="w-full lg:w-auto px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
           >
             <option value={300}>Tus últimas 300</option>
             <option value={500}>Tus últimas 500</option>
@@ -327,7 +332,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
           <button
             type="submit"
             disabled={myLoading || !myInputUsername.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="sm:col-span-2 lg:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {myLoading ? (
               <>
@@ -387,11 +392,11 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 </strong>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+              <div className="grid grid-cols-1 sm:grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 w-full lg:w-auto">
                 <button
                   type="button"
                   onClick={() => setScenarioColor('white')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors text-center whitespace-nowrap shrink-0 ${
                     scenarioColor === 'white'
                       ? 'bg-[#f4d8cd] text-[#1c2321]'
                       : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -402,7 +407,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setScenarioColor('black')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors text-center whitespace-nowrap shrink-0 ${
                     scenarioColor === 'black'
                       ? 'bg-[#edb183] text-[#1c2321]'
                       : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -616,6 +621,290 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             </div>
           </section>
 
+          {/* Overall Winner Prediction + 24h Hourly Probability Chart */}
+          {(() => {
+            const pred = activeScenario.prediction;
+            const myWinRounded = Math.round(pred.myWinPct);
+            const drawRounded = Math.round(pred.drawPct);
+            const rivalWinRounded = Math.max(0, 100 - myWinRounded - drawRounded);
+
+            const winnerTitle =
+              pred.favored === 'me'
+                ? `Más probable: Tú (${myProfile!.username})`
+                : pred.favored === 'rival'
+                ? `Más probable: ${rivalProfile.username}`
+                : 'Duelo muy parejo';
+
+            const winnerColorClass =
+              pred.favored === 'me'
+                ? 'text-emerald-400'
+                : pred.favored === 'rival'
+                ? 'text-red-400'
+                : 'text-yellow-300';
+
+            const bestHour = [...pred.hourlyPredictions].sort(
+              (a, b) => b.myExpectedPct - a.myExpectedPct
+            )[0];
+            const worstHour = [...pred.hourlyPredictions].sort(
+              (a, b) => a.myExpectedPct - b.myExpectedPct
+            )[0];
+            const activeHourData =
+              pred.hourlyPredictions.find((h) => h.hour === selectedHour) ||
+              pred.hourlyPredictions[0];
+
+            return (
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Left Card: Who is more likely to win overall */}
+                <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Trophy className="w-4 h-4 text-[#edb183]" />
+                        <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
+                          ¿Quién es más probable que gane?
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-mono text-[#f4d8cd]/60">
+                        {scenarioColor === 'white' ? 'Tú: Blancas' : 'Tú: Negras'}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+                      <div className={`text-xl sm:text-2xl font-display font-bold ${winnerColorClass}`}>
+                        {winnerTitle}
+                      </div>
+                      <div className="text-xs font-mono tabular-nums text-[#f4d8cd]/80">
+                        Expectativa:{' '}
+                        <strong className="text-[#f4d8cd]">
+                          {pred.myExpectedPct.toFixed(1)}%
+                        </strong>{' '}
+                        para ti
+                      </div>
+                    </div>
+
+                    {/* Visual W / D / L Probability Bar */}
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1.5 text-[#f4d8cd]/85">
+                        <span>
+                          Tú: <strong>{myWinRounded}%</strong>
+                        </span>
+                        <span className="text-[#f4d8cd]/60">
+                          Tablas: <strong>{drawRounded}%</strong>
+                        </span>
+                        <span>
+                          {rivalProfile.username}: <strong>{rivalWinRounded}%</strong>
+                        </span>
+                      </div>
+                      <div className="h-6 w-full rounded-[4px] overflow-hidden flex bg-[#09090b] border border-[#f4d8cd]/25 font-mono text-[10px] font-bold tabular-nums select-none">
+                        {myWinRounded > 0 && (
+                          <div
+                            style={{ width: `${myWinRounded}%` }}
+                            className="h-full bg-white text-[#09090b] flex items-center justify-center px-1"
+                          >
+                            {myWinRounded >= 16 ? `${myWinRounded}%` : ''}
+                          </div>
+                        )}
+                        {drawRounded > 0 && (
+                          <div
+                            style={{ width: `${drawRounded}%` }}
+                            className="h-full bg-[#737373] text-white flex items-center justify-center px-1 border-x border-[#09090b]/35"
+                          >
+                            {drawRounded >= 14 ? `${drawRounded}%` : ''}
+                          </div>
+                        )}
+                        {rivalWinRounded > 0 && (
+                          <div
+                            style={{ width: `${rivalWinRounded}%` }}
+                            className="h-full bg-[#09090b] text-white flex items-center justify-center px-1"
+                          >
+                            {rivalWinRounded >= 16 ? `${rivalWinRounded}%` : ''}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Factor Breakdown */}
+                  <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[#f4d8cd]/10 text-[11px]">
+                    <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-2.5 py-2">
+                      <div className="text-[#f4d8cd]/55">Elo actual ({scenarioColor === 'white' ? '+25 B' : '−25 N'})</div>
+                      <div className="font-mono font-semibold text-[#f4d8cd] mt-0.5 tabular-nums">
+                        {pred.myEffectiveRating ?? '—'} vs. {pred.rivalEffectiveRating ?? '—'}
+                        {pred.eloPct !== null && (
+                          <span className="text-[#edb183] ml-1.5">({pred.eloPct.toFixed(0)}%)</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-2.5 py-2">
+                      <div className="text-[#f4d8cd]/55">Forma y rendimiento en color</div>
+                      <div className="font-mono font-semibold text-[#f4d8cd] mt-0.5 tabular-nums">
+                        {pred.myColorScorePct.toFixed(0)}% vs. {pred.rivalColorScorePct.toFixed(0)}%
+                        <span className="text-[#edb183] ml-1.5">({pred.formPct.toFixed(0)}%)</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-2.5 py-2">
+                      <div className="text-[#f4d8cd]/55">Cruce de aperturas</div>
+                      <div className="font-mono font-semibold text-[#f4d8cd] mt-0.5 tabular-nums">
+                        {pred.repertoirePct !== null
+                          ? `${pred.repertoirePct.toFixed(1)}% a tu favor`
+                          : 'Sin cruces comunes'}
+                      </div>
+                    </div>
+
+                    <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-2.5 py-2">
+                      <div className="text-[#f4d8cd]/55">Duelos directos (H2H)</div>
+                      <div className="font-mono font-semibold text-[#f4d8cd] mt-0.5 tabular-nums">
+                        {pred.h2hPct !== null
+                          ? `${pred.h2hPct.toFixed(0)}% (${crossData.directH2H.games.length} p.)`
+                          : crossData.directH2H.games.length === 1
+                          ? 'Solo 1 partida'
+                          : 'Sin historial directo'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Card: Hourly Win Probability (12h + Green/Yellow/Red) */}
+                <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-[#edb183]" />
+                        <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
+                          Probabilidad de victoria por hora (local)
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-[#f4d8cd]/55 mt-0.5">
+                        Cruza tu rendimiento frente al de {rivalProfile.username} hora a hora. Toca una barra para ver el detalle.
+                      </p>
+                    </div>
+                    <span className="text-xs text-[#f4d8cd]/60 font-mono">12 AM – 11 PM</span>
+                  </div>
+
+                  {/* 24-Bar Hourly Chart with 50% Midline */}
+                  <div>
+                    <div className="relative h-36 flex items-end gap-0.5 sm:gap-1 pt-4">
+                      {/* 50% even reference line */}
+                      <div
+                        className="absolute left-0 right-0 border-t border-dashed border-[#f4d8cd]/25 pointer-events-none"
+                        style={{ bottom: '50%' }}
+                        aria-hidden="true"
+                      />
+                      {pred.hourlyPredictions.map((bucket) => {
+                        const heightPct = Math.max(10, Math.min(100, bucket.myExpectedPct));
+                        const barColor =
+                          bucket.favored === 'me'
+                            ? 'bg-emerald-500'
+                            : bucket.favored === 'rival'
+                            ? 'bg-red-500'
+                            : 'bg-yellow-400';
+                        const isSelected = selectedHour === bucket.hour;
+
+                        return (
+                          <button
+                            key={bucket.hour}
+                            type="button"
+                            onClick={() => setSelectedHour(bucket.hour)}
+                            onMouseEnter={() => setSelectedHour(bucket.hour)}
+                            className="flex-1 flex flex-col items-center justify-end h-full group focus:outline-none"
+                            title={`${bucket.label12h} — Tú ${bucket.myExpectedPct.toFixed(0)}% vs ${rivalProfile.username} ${(100 - bucket.myExpectedPct).toFixed(0)}%`}
+                            aria-label={`${bucket.label12h}: ${bucket.myExpectedPct.toFixed(0)}% a tu favor`}
+                          >
+                            <div
+                              style={{ height: `${heightPct}%` }}
+                              className={`w-full rounded-t-sm transition-all ${barColor} ${
+                                isSelected
+                                  ? 'ring-2 ring-white brightness-110'
+                                  : 'opacity-85 hover:opacity-100'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-1.5 flex justify-between text-[10px] font-mono text-[#f4d8cd]/45">
+                      <span>12 AM</span>
+                      <span>6 AM</span>
+                      <span>12 PM</span>
+                      <span>6 PM</span>
+                      <span>11 PM</span>
+                    </div>
+                  </div>
+
+                  {/* Interactive Selected Hour Readout */}
+                  {activeHourData && (
+                    <div className="bg-[#151b19] border border-[#f4d8cd]/12 rounded-lg px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-[#edb183]">
+                          {activeHourData.label12h}
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            activeHourData.favored === 'me'
+                              ? 'text-emerald-400'
+                              : activeHourData.favored === 'rival'
+                              ? 'text-red-400'
+                              : 'text-yellow-300'
+                          }`}
+                        >
+                          {activeHourData.favored === 'me'
+                            ? `Ganas tú (${activeHourData.myExpectedPct.toFixed(0)}%)`
+                            : activeHourData.favored === 'rival'
+                            ? `Gana ${rivalProfile.username} (${(100 - activeHourData.myExpectedPct).toFixed(0)}%)`
+                            : `Parejo (${activeHourData.myExpectedPct.toFixed(0)}%)`}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums text-[#f4d8cd]/70">
+                        <span>
+                          Tú:{' '}
+                          <strong className="text-[#f4d8cd]">
+                            {activeHourData.myGames > 0 && activeHourData.myRawRate !== null
+                              ? `${activeHourData.myRawRate.toFixed(0)}% (${activeHourData.myGames} p.)`
+                              : 'sin muestra'}
+                          </strong>
+                        </span>
+                        <span>
+                          {rivalProfile.username}:{' '}
+                          <strong className="text-[#f4d8cd]">
+                            {activeHourData.rivalGames > 0 && activeHourData.rivalRawRate !== null
+                              ? `${activeHourData.rivalRawRate.toFixed(0)}% (${activeHourData.rivalGames} p.)`
+                              : 'sin muestra'}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Legend & Peak Summary */}
+                  <div className="pt-2 border-t border-[#f4d8cd]/10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#f4d8cd]/65">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
+                        Favorece a ti (&ge;53%)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-yellow-400" />
+                        Parejo (47–52%)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-red-500" />
+                        Favorece al rival (&lt;47%)
+                      </span>
+                    </div>
+
+                    <div className="font-mono tabular-nums text-[#f4d8cd]/75">
+                      Mejor: <strong className="text-emerald-400">{bestHour.label12h}</strong> · Difícil:{' '}
+                      <strong className="text-red-400">{worstHour.label12h}</strong>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Exact Move-Tree Collisions Table */}
           <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#f4d8cd]/12">
@@ -687,41 +976,39 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 color o ampliar tu muestra de partidas.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#f4d8cd]/12 text-[11px] font-medium text-[#f4d8cd]/60">
-                      <th className="pb-2.5 pr-3">Línea exacta y apertura</th>
-                      <th className="pb-2.5 px-3 w-[195px]">
-                        Tus resultados ({scenarioColor === 'white' ? 'Blancas' : 'Negras'})
-                      </th>
-                      <th className="pb-2.5 px-3 w-[195px]">
-                        Resultados de {rivalProfile.username} (
-                        {scenarioColor === 'white' ? 'Negras' : 'Blancas'})
-                      </th>
-                      <th className="pb-2.5 px-3 text-right">Pronóstico para ti</th>
-                      <th className="pb-2.5 pl-3 text-right">Practicar</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f4d8cd]/10 text-xs">
-                    {visibleCollisions.map((col) => {
-                      const vMeta = VERDICT_META[col.verdict];
-                      return (
-                        <tr key={col.id} className="hover:bg-[#151b19]/45 transition-colors">
-                          <td className="py-3 pr-3 min-w-[230px]">
-                            <div className="font-mono text-xs font-semibold text-[#f4d8cd]">
+              <>
+                {/* Mobile Card List */}
+                <div className="md:hidden flex flex-col divide-y divide-[#f4d8cd]/10">
+                  {visibleCollisions.map((col) => {
+                    const vMeta = VERDICT_META[col.verdict];
+                    return (
+                      <div key={col.id} className="py-3.5 flex flex-col gap-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-mono text-xs font-semibold text-[#f4d8cd] break-words">
                               {col.movesText}
                             </div>
-                            <div className="text-[11px] text-[#f4d8cd]/60 mt-0.5 truncate max-w-[340px]">
+                            <div className="text-[11px] text-[#f4d8cd]/60 mt-0.5 truncate">
                               <span className="font-mono text-[#edb183] mr-1.5">{col.eco}</span>
                               {col.openingName}
                             </div>
-                          </td>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className={`text-xs font-semibold ${vMeta.textClass}`}>
+                              {vMeta.label}
+                            </div>
+                            <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/65">
+                              {col.expectedUserEdge.toFixed(0)}% a tu favor
+                            </div>
+                          </div>
+                        </div>
 
-                          <td className="py-3 px-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
                             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1">
                               <span className="text-[#f4d8cd]">
-                                {col.myGames} p. ({col.myWins}V·{col.myDraws}E·{col.myLosses}D)
+                                Tú ({scenarioColor === 'white' ? 'B' : 'N'}): {col.myGames} p. (
+                                {col.myWins}V·{col.myDraws}E·{col.myLosses}D)
                               </span>
                               <span className="text-[#edb183]">{col.myScoreRate.toFixed(0)}%</span>
                             </div>
@@ -729,19 +1016,14 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                               col.myWins,
                               col.myDraws,
                               col.myLosses,
-                              `Tus resultados con ${
-                                scenarioColor === 'white' ? 'Blancas' : 'Negras'
-                              }: ${col.myWins} victorias, ${col.myDraws} tablas, ${col.myLosses} derrotas (${col.myScoreRate.toFixed(
-                                1
-                              )}% de puntos)`
+                              `Tus resultados: ${col.myWins}V-${col.myDraws}E-${col.myLosses}D`
                             )}
-                          </td>
-
-                          <td className="py-3 px-3">
+                          </div>
+                          <div>
                             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1">
-                              <span className="text-[#f4d8cd]">
-                                {col.rivalGames} p. ({col.rivalWins}V·{col.rivalDraws}E·
-                                {col.rivalLosses}D)
+                              <span className="text-[#f4d8cd] truncate">
+                                {rivalProfile.username}: {col.rivalGames} p. ({col.rivalWins}V·
+                                {col.rivalDraws}E·{col.rivalLosses}D)
                               </span>
                               <span className="text-[#f4d8cd]/75">
                                 {col.rivalScoreRate.toFixed(0)}%
@@ -751,38 +1033,124 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                               col.rivalWins,
                               col.rivalDraws,
                               col.rivalLosses,
-                              `Resultados de ${rivalProfile.username} con ${
-                                scenarioColor === 'white' ? 'Negras' : 'Blancas'
-                              }: ${col.rivalWins} victorias suyas, ${col.rivalDraws} tablas, ${
-                                col.rivalLosses
-                              } derrotas suyas (${col.rivalScoreRate.toFixed(1)}% de puntos)`
+                              `Resultados de ${rivalProfile.username}: ${col.rivalWins}V-${col.rivalDraws}E-${col.rivalLosses}D`
                             )}
-                          </td>
+                          </div>
+                        </div>
 
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            <div className={`font-semibold ${vMeta.textClass}`}>{vMeta.label}</div>
-                            <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/60">
-                              {col.expectedUserEdge.toFixed(0)}% a tu favor
-                            </div>
-                          </td>
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => onOpenLineInStudio(col.path, scenarioColor)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors"
+                          >
+                            Abrir en Estudio
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
 
-                          <td className="py-3 pl-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => onOpenLineInStudio(col.path, scenarioColor)}
-                              title="Abrir esta variante exacta en el Estudio"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors"
-                            >
-                              Estudio
-                              <ArrowUpRight className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#f4d8cd]/12 text-[11px] font-medium text-[#f4d8cd]/60">
+                        <th className="pb-2.5 pr-3">Línea exacta y apertura</th>
+                        <th className="pb-2.5 px-3 w-[195px]">
+                          Tus resultados ({scenarioColor === 'white' ? 'Blancas' : 'Negras'})
+                        </th>
+                        <th className="pb-2.5 px-3 w-[195px]">
+                          Resultados de {rivalProfile.username} (
+                          {scenarioColor === 'white' ? 'Negras' : 'Blancas'})
+                        </th>
+                        <th className="pb-2.5 px-3 text-right">Pronóstico para ti</th>
+                        <th className="pb-2.5 pl-3 text-right">Practicar</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f4d8cd]/10 text-xs">
+                      {visibleCollisions.map((col) => {
+                        const vMeta = VERDICT_META[col.verdict];
+                        return (
+                          <tr key={col.id} className="hover:bg-[#151b19]/45 transition-colors">
+                            <td className="py-3 pr-3 min-w-[230px]">
+                              <div className="font-mono text-xs font-semibold text-[#f4d8cd]">
+                                {col.movesText}
+                              </div>
+                              <div className="text-[11px] text-[#f4d8cd]/60 mt-0.5 truncate max-w-[340px]">
+                                <span className="font-mono text-[#edb183] mr-1.5">{col.eco}</span>
+                                {col.openingName}
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1">
+                                <span className="text-[#f4d8cd]">
+                                  {col.myGames} p. ({col.myWins}V·{col.myDraws}E·{col.myLosses}D)
+                                </span>
+                                <span className="text-[#edb183]">{col.myScoreRate.toFixed(0)}%</span>
+                              </div>
+                              {renderWdlBar(
+                                col.myWins,
+                                col.myDraws,
+                                col.myLosses,
+                                `Tus resultados con ${
+                                  scenarioColor === 'white' ? 'Blancas' : 'Negras'
+                                }: ${col.myWins} victorias, ${col.myDraws} tablas, ${col.myLosses} derrotas (${col.myScoreRate.toFixed(
+                                  1
+                                )}% de puntos)`
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1">
+                                <span className="text-[#f4d8cd]">
+                                  {col.rivalGames} p. ({col.rivalWins}V·{col.rivalDraws}E·
+                                  {col.rivalLosses}D)
+                                </span>
+                                <span className="text-[#f4d8cd]/75">
+                                  {col.rivalScoreRate.toFixed(0)}%
+                                </span>
+                              </div>
+                              {renderWdlBar(
+                                col.rivalWins,
+                                col.rivalDraws,
+                                col.rivalLosses,
+                                `Resultados de ${rivalProfile.username} con ${
+                                  scenarioColor === 'white' ? 'Negras' : 'Blancas'
+                                }: ${col.rivalWins} victorias suyas, ${col.rivalDraws} tablas, ${
+                                  col.rivalLosses
+                                } derrotas suyas (${col.rivalScoreRate.toFixed(1)}% de puntos)`
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className={`font-semibold ${vMeta.textClass}`}>{vMeta.label}</div>
+                              <div className="text-[11px] font-mono tabular-nums text-[#f4d8cd]/60">
+                                {col.expectedUserEdge.toFixed(0)}% a tu favor
+                              </div>
+                            </td>
+
+                            <td className="py-3 pl-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => onOpenLineInStudio(col.path, scenarioColor)}
+                                title="Abrir esta variante exacta en el Estudio"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors"
+                              >
+                                Estudio
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
 
             {filteredCollisions.length > 14 && (
@@ -840,7 +1208,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <div className="flex items-center justify-between text-[11px] font-mono mb-1 text-[#f4d8cd]/75">
                             <span>Tú ({ov.myColor === 'white' ? 'Blancas' : 'Negras'})</span>

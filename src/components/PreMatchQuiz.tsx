@@ -276,7 +276,7 @@ export const PreMatchQuiz: React.FC<PreMatchQuizProps> = ({
   return (
     <div className="flex flex-col gap-6">
       {/* Top Quiz Header & Filters */}
-      <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-4">
+      <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[#f4d8cd]/12">
           <div>
             <div className="flex items-center gap-2">
@@ -308,8 +308,8 @@ export const PreMatchQuiz: React.FC<PreMatchQuizProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
+            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
               {(
                 [
                   { id: 'all', label: `Todos (${allPuzzles.length})` },
@@ -333,7 +333,7 @@ export const PreMatchQuiz: React.FC<PreMatchQuizProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+            <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
               {(
                 [
                   { id: 'all', label: 'Ambos colores' },
@@ -398,7 +398,7 @@ export const PreMatchQuiz: React.FC<PreMatchQuizProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Interactive Quiz Chessboard */}
-          <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-3">
+          <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#151b19] border border-[#f4d8cd]/10 text-xs">
               <span className="font-semibold text-[#f4d8cd]">
                 {profile.username} ·{' '}
@@ -433,7 +433,7 @@ export const PreMatchQuiz: React.FC<PreMatchQuizProps> = ({
           </div>
 
           {/* Right: Exercise Prompt, Hint, Feedback & Deck Navigation */}
-          <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-5">
+          <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#f4d8cd]/12">
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-mono text-[#e75a7c] font-semibold">

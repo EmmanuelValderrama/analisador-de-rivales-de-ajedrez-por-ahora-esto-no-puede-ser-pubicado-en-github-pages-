@@ -157,7 +157,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   }, [chess, displayFiles, displayRanks]);
 
   const handlePointerDown = (sq: Square, e: React.PointerEvent) => {
-    if (!canMoveNow || e.button !== 0) return;
+    if (!canMoveNow || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const piece = chess.get(sq);
     if (piece && piece.color === chess.turn()) {
       dragRef.current = {
@@ -271,7 +271,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 )}
 
                 {isLegalTarget && !piece && (
-                  <span className="relative z-10 w-3.5 h-3.5 rounded-full bg-[#14551e]/40 pointer-events-none" />
+                  <span className="relative z-10 w-[28%] h-[28%] rounded-full bg-[#14551e]/40 pointer-events-none" />
                 )}
                 {isLegalTarget && piece && (
                   <span className="absolute inset-0.5 z-10 rounded-full border-[3px] border-[#14551e]/45 pointer-events-none" />

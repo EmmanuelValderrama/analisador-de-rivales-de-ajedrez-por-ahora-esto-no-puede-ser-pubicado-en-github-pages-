@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { NormalizedGame, OpeningSummary, TreeMoveStat } from '../types/chess';
+import type { NormalizedGame, OpeningSummary, PlayerProfile, TreeMoveStat } from '../types/chess';
 import { INITIAL_FEN, normalizeFenKey } from './chessAnalytics';
 
 export interface RepertoireCollisionLine {
@@ -37,6 +37,37 @@ export interface RepertoireEcoOverlap {
   verdict: 'advantage' | 'slight_advantage' | 'balanced' | 'danger';
 }
 
+export interface HourlyWinPrediction {
+  hour: number;
+  label12h: string;
+  myExpectedPct: number;
+  myWinPct: number;
+  drawPct: number;
+  rivalWinPct: number;
+  myGames: number;
+  myRawRate: number | null;
+  rivalGames: number;
+  rivalRawRate: number | null;
+  favored: 'me' | 'rival' | 'even';
+}
+
+export interface MatchupWinPrediction {
+  myExpectedPct: number;
+  myWinPct: number;
+  drawPct: number;
+  rivalWinPct: number;
+  favored: 'me' | 'rival' | 'even';
+  myEffectiveRating: number | null;
+  rivalEffectiveRating: number | null;
+  eloPct: number | null;
+  formPct: number;
+  repertoirePct: number | null;
+  h2hPct: number | null;
+  myColorScorePct: number;
+  rivalColorScorePct: number;
+  hourlyPredictions: HourlyWinPrediction[];
+}
+
 export interface RepertoireCrossScenario {
   myColor: 'white' | 'black';
   rivalColor: 'white' | 'black';
@@ -46,6 +77,7 @@ export interface RepertoireCrossScenario {
   dangerMatchup: RepertoireCollisionLine | null;
   totalMyGames: number;
   totalRivalGames: number;
+  prediction: MatchupWinPrediction;
 }
 
 export interface DirectH2HSummary {
@@ -63,6 +95,17 @@ function classifyVerdict(
   if (expectedUserEdge >= 53) return 'slight_advantage';
   if (expectedUserEdge <= 44) return 'danger';
   return 'balanced';
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function formatHour12h(hour: number): string {
+  const normalized = ((hour % 24) + 24) % 24;
+  const period = normalized >= 12 ? 'PM' : 'AM';
+  const h12 = normalized % 12 === 0 ? 12 : normalized % 12;
+  return `${h12} ${period}`;
 }
 
 function formatMoveSequence(sans: string[]): string {
@@ -111,7 +154,7 @@ function computeScenarioCollisions(
   myColor: 'white' | 'black',
   myOpenings: OpeningSummary[],
   rivalOpenings: OpeningSummary[]
-): RepertoireCrossScenario {
+): Omit<RepertoireCrossScenario, 'prediction'> {
   const rivalColor: 'white' | 'black' = myColor === 'white' ? 'black' : 'white';
   const totalMyGames = myOpenings.reduce((s, o) => s + o.games, 0);
   const totalRivalGames = rivalOpenings.reduce((s, o) => s + o.games, 0);
@@ -332,9 +375,233 @@ function computeScenarioCollisions(
   };
 }
 
+function getEffectiveRating(
+  games: NormalizedGame[],
+  profile?: PlayerProfile | null
+): number | null {
+  const recentRated = [...games]
+    .filter((g) => g.playerRating > 0)
+    .sort((a, b) => b.endTime - a.endTime)
+    .slice(0, 30);
+
+  if (recentRated.length > 0) {
+    const sum = recentRated.reduce((acc, g) => acc + g.playerRating, 0);
+    return Math.round(sum / recentRated.length);
+  }
+
+  const r =
+    profile?.ratings.blitz?.rating ??
+    profile?.ratings.rapid?.rating ??
+    profile?.ratings.bullet?.rating ??
+    profile?.ratings.classical?.rating ??
+    null;
+  return typeof r === 'number' && r > 0 ? Math.round(r) : null;
+}
+
+function computeScoreStats(games: NormalizedGame[]): {
+  overallRate: number;
+  recentRate: number;
+  drawRate: number;
+  whiteRate: number;
+  blackRate: number;
+  hourly: Array<{ games: number; points: number }>;
+} {
+  const hourly = Array.from({ length: 24 }, () => ({ games: 0, points: 0 }));
+  if (games.length === 0) {
+    return {
+      overallRate: 50,
+      recentRate: 50,
+      drawRate: 12,
+      whiteRate: 50,
+      blackRate: 50,
+      hourly,
+    };
+  }
+
+  let totalPts = 0;
+  let totalDraws = 0;
+  let whiteGames = 0;
+  let whitePts = 0;
+  let blackGames = 0;
+  let blackPts = 0;
+
+  for (const g of games) {
+    const pts = g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0;
+    totalPts += pts;
+    if (g.result === 'draw') totalDraws += 1;
+
+    if (g.playerColor === 'white') {
+      whiteGames += 1;
+      whitePts += pts;
+    } else {
+      blackGames += 1;
+      blackPts += pts;
+    }
+
+    if (g.endTime > 0) {
+      const hour = new Date(g.endTime * 1000).getHours();
+      hourly[hour].games += 1;
+      hourly[hour].points += pts;
+    }
+  }
+
+  const overallRate = (totalPts / games.length) * 100;
+  const drawRate = (totalDraws / games.length) * 100;
+
+  const recent30 = [...games].sort((a, b) => b.endTime - a.endTime).slice(0, 30);
+  const recentPts = recent30.reduce(
+    (sum, g) => sum + (g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0),
+    0
+  );
+  const recentRate = recent30.length > 0 ? (recentPts / recent30.length) * 100 : overallRate;
+
+  const whiteRate = whiteGames > 0 ? (whitePts / whiteGames) * 100 : overallRate;
+  const blackRate = blackGames > 0 ? (blackPts / blackGames) * 100 : overallRate;
+
+  return { overallRate, recentRate, drawRate, whiteRate, blackRate, hourly };
+}
+
+function splitWdlPercentages(
+  myExpectedPct: number,
+  avgDrawRate: number
+): { myWinPct: number; drawPct: number; rivalWinPct: number } {
+  const safeExpected = clamp(myExpectedPct, 2, 98);
+  const maxDraw = 2 * Math.min(safeExpected, 100 - safeExpected) * 0.85;
+  const drawPct = clamp(Math.min(avgDrawRate, maxDraw), 0, 35);
+  const myWinPct = clamp(safeExpected - 0.5 * drawPct, 0, 100);
+  const rivalWinPct = clamp(100 - safeExpected - 0.5 * drawPct, 0, 100);
+  return { myWinPct, drawPct, rivalWinPct };
+}
+
+function computeMatchupPrediction(params: {
+  myColor: 'white' | 'black';
+  myGames: NormalizedGame[];
+  rivalGames: NormalizedGame[];
+  myProfile?: PlayerProfile | null;
+  rivalProfile?: PlayerProfile | null;
+  collisions: RepertoireCollisionLine[];
+  directH2H: DirectH2HSummary;
+}): MatchupWinPrediction {
+  const myStats = computeScoreStats(params.myGames);
+  const rivalStats = computeScoreStats(params.rivalGames);
+
+  const myEffectiveRating = getEffectiveRating(params.myGames, params.myProfile);
+  const rivalEffectiveRating = getEffectiveRating(params.rivalGames, params.rivalProfile);
+
+  let eloPct: number | null = null;
+  if (myEffectiveRating !== null && rivalEffectiveRating !== null) {
+    const colorAdv = params.myColor === 'white' ? 25 : -25;
+    const eloDiff = myEffectiveRating + colorAdv - rivalEffectiveRating;
+    eloPct = 100 / (1 + Math.pow(10, -eloDiff / 400));
+  }
+
+  const myColorScorePct =
+    params.myColor === 'white' ? myStats.whiteRate : myStats.blackRate;
+  const rivalColorScorePct =
+    params.myColor === 'white' ? rivalStats.blackRate : rivalStats.whiteRate;
+
+  const myForm = 0.5 * myStats.recentRate + 0.5 * myColorScorePct;
+  const rivalForm = 0.5 * rivalStats.recentRate + 0.5 * rivalColorScorePct;
+  const formPct = (myForm + (100 - rivalForm)) / 2;
+
+  let repertoirePct: number | null = null;
+  if (params.collisions.length > 0) {
+    let weightedSum = 0;
+    let totalWeight = 0;
+    for (const c of params.collisions) {
+      const w = Math.max(1, Math.min(c.myGames, c.rivalGames));
+      weightedSum += c.expectedUserEdge * w;
+      totalWeight += w;
+    }
+    if (totalWeight > 0) {
+      repertoirePct = weightedSum / totalWeight;
+    }
+  }
+
+  const h2hPct =
+    params.directH2H.games.length >= 2 ? params.directH2H.myScoreRate : null;
+
+  const factors: Array<{ value: number; weight: number }> = [
+    { value: formPct, weight: 0.25 },
+  ];
+  if (eloPct !== null) factors.push({ value: eloPct, weight: 0.55 });
+  if (repertoirePct !== null) factors.push({ value: repertoirePct, weight: 0.15 });
+  if (h2hPct !== null) factors.push({ value: h2hPct, weight: 0.1 });
+
+  const totalWeight = factors.reduce((s, f) => s + f.weight, 0);
+  const rawExpected =
+    totalWeight > 0
+      ? factors.reduce((s, f) => s + f.value * f.weight, 0) / totalWeight
+      : 50;
+  const myExpectedPct = clamp(rawExpected, 4, 96);
+
+  const avgDrawRate = clamp((myStats.drawRate + rivalStats.drawRate) / 2, 8, 26);
+  const overallWdl = splitWdlPercentages(myExpectedPct, avgDrawRate);
+  const favored: MatchupWinPrediction['favored'] =
+    myExpectedPct >= 52.5 ? 'me' : myExpectedPct <= 47.5 ? 'rival' : 'even';
+
+  const priorK = 4;
+  const hourlyPredictions: HourlyWinPrediction[] = Array.from({ length: 24 }, (_, hour) => {
+    const myBucket = myStats.hourly[hour];
+    const rivalBucket = rivalStats.hourly[hour];
+
+    const mySmoothed =
+      ((myBucket.points + priorK * (myStats.overallRate / 100)) /
+        (myBucket.games + priorK)) *
+      100;
+    const rivalSmoothed =
+      ((rivalBucket.points + priorK * (rivalStats.overallRate / 100)) /
+        (rivalBucket.games + priorK)) *
+      100;
+
+    const myShift = mySmoothed - myStats.overallRate;
+    const rivalShift = rivalSmoothed - rivalStats.overallRate;
+    const netShift = clamp(myShift - rivalShift, -18, 18);
+    const hourExpected = clamp(myExpectedPct + netShift, 5, 95);
+    const wdl = splitWdlPercentages(hourExpected, avgDrawRate);
+
+    const hourFavored: HourlyWinPrediction['favored'] =
+      hourExpected >= 53 ? 'me' : hourExpected < 47 ? 'rival' : 'even';
+
+    return {
+      hour,
+      label12h: formatHour12h(hour),
+      myExpectedPct: hourExpected,
+      myWinPct: wdl.myWinPct,
+      drawPct: wdl.drawPct,
+      rivalWinPct: wdl.rivalWinPct,
+      myGames: myBucket.games,
+      myRawRate: myBucket.games > 0 ? (myBucket.points / myBucket.games) * 100 : null,
+      rivalGames: rivalBucket.games,
+      rivalRawRate:
+        rivalBucket.games > 0 ? (rivalBucket.points / rivalBucket.games) * 100 : null,
+      favored: hourFavored,
+    };
+  });
+
+  return {
+    myExpectedPct,
+    myWinPct: overallWdl.myWinPct,
+    drawPct: overallWdl.drawPct,
+    rivalWinPct: overallWdl.rivalWinPct,
+    favored,
+    myEffectiveRating,
+    rivalEffectiveRating,
+    eloPct,
+    formPct,
+    repertoirePct,
+    h2hPct,
+    myColorScorePct,
+    rivalColorScorePct,
+    hourlyPredictions,
+  };
+}
+
 export function computeRepertoireCross(params: {
   myUsername: string;
   rivalUsername: string;
+  myProfile?: PlayerProfile | null;
+  rivalProfile?: PlayerProfile | null;
   myGames: NormalizedGame[];
   rivalGames: NormalizedGame[];
   myWhiteTree: Map<string, TreeMoveStat[]>;
@@ -348,7 +615,7 @@ export function computeRepertoireCross(params: {
   asBlack: RepertoireCrossScenario;
   directH2H: DirectH2HSummary;
 } {
-  const asWhite = computeScenarioCollisions(
+  const asWhiteBase = computeScenarioCollisions(
     params.myWhiteTree,
     params.rivalBlackTree,
     'white',
@@ -356,7 +623,7 @@ export function computeRepertoireCross(params: {
     params.rivalOpenings.black
   );
 
-  const asBlack = computeScenarioCollisions(
+  const asBlackBase = computeScenarioCollisions(
     params.myBlackTree,
     params.rivalWhiteTree,
     'black',
@@ -380,15 +647,43 @@ export function computeRepertoireCross(params: {
   const myScoreRate =
     h2hGames.length > 0 ? ((myWins + 0.5 * draws) / h2hGames.length) * 100 : 0;
 
+  const directH2H: DirectH2HSummary = {
+    games: h2hGames,
+    myWins,
+    draws,
+    rivalWins,
+    myScoreRate,
+  };
+
+  const asWhite: RepertoireCrossScenario = {
+    ...asWhiteBase,
+    prediction: computeMatchupPrediction({
+      myColor: 'white',
+      myGames: params.myGames,
+      rivalGames: params.rivalGames,
+      myProfile: params.myProfile,
+      rivalProfile: params.rivalProfile,
+      collisions: asWhiteBase.collisions,
+      directH2H,
+    }),
+  };
+
+  const asBlack: RepertoireCrossScenario = {
+    ...asBlackBase,
+    prediction: computeMatchupPrediction({
+      myColor: 'black',
+      myGames: params.myGames,
+      rivalGames: params.rivalGames,
+      myProfile: params.myProfile,
+      rivalProfile: params.rivalProfile,
+      collisions: asBlackBase.collisions,
+      directH2H,
+    }),
+  };
+
   return {
     asWhite,
     asBlack,
-    directH2H: {
-      games: h2hGames,
-      myWins,
-      draws,
-      rivalWins,
-      myScoreRate,
-    },
+    directH2H,
   };
 }

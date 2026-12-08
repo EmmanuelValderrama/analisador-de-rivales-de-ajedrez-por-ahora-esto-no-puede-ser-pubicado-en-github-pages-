@@ -280,7 +280,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left Column: Board & Transport Controls */}
-      <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5">
+      <div className="lg:col-span-5 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5">
         <ChessBoard
           fen={currentFen}
           orientation={orientation}
@@ -394,9 +394,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       </div>
 
       {/* Right Column: Repertoire Explorer or Match Viewer */}
-      <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col gap-4">
+      <div className="lg:col-span-7 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f4d8cd]/12">
-          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+          <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
             <button
               type="button"
               onClick={() => setStudioTab('tree')}
@@ -425,8 +425,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
 
           {studioTab === 'tree' && (
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10">
+            <div className="flex flex-wrap items-center gap-2 max-w-full">
+              <div className="flex items-center gap-1 p-1 bg-[#151b19] rounded-lg border border-[#f4d8cd]/10 overflow-x-auto no-scrollbar max-w-full">
                 <button
                   type="button"
                   onClick={() => {
@@ -435,7 +435,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setTreePath([]);
                     setTreeRedoStack([]);
                   }}
-                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 max-w-[200px] truncate ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 max-w-[160px] sm:max-w-[200px] truncate ${
                     repertoireColor === 'white'
                       ? 'bg-[#f4d8cd] text-[#1c2321]'
                       : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'
@@ -452,7 +452,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setTreePath([]);
                     setTreeRedoStack([]);
                   }}
-                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 max-w-[200px] truncate ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 max-w-[160px] sm:max-w-[200px] truncate ${
                     repertoireColor === 'black'
                       ? 'bg-[#edb183] text-[#1c2321]'
                       : 'text-[#f4d8cd]/70 hover:text-[#f4d8cd]'

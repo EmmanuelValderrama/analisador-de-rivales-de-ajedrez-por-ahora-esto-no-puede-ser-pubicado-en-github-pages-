@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
-import { ExternalLink, ArrowUpRight, Clock, ShieldAlert, Target, Flame } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ExternalLink,
+  ArrowUpRight,
+  Clock,
+  ShieldAlert,
+  Target,
+  Flame,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import type {
   NormalizedGame,
   OpeningSummary,
@@ -21,6 +31,34 @@ function formatHour12h(hour: number): string {
   const period = normalized >= 12 ? 'PM' : 'AM';
   const h12 = normalized % 12 === 0 ? 12 : normalized % 12;
   return `${h12} ${period}`;
+}
+
+const MONTH_NAMES_ES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+const WEEKDAY_SHORT_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+interface DailyActivityStat {
+  dateKey: string;
+  day: number;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  points: number;
+  scoreRate: number;
 }
 
 interface PlayerOverviewProps {
@@ -64,6 +102,134 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
   const [eloSpeedView, setEloSpeedView] = useState<
     'all' | 'bullet' | 'blitz' | 'rapid' | 'classical'
   >('all');
+
+  const monthlyCalendar = useMemo(() => {
+    const dayMap = new Map<string, DailyActivityStat>();
+    const monthSet = new Set<string>();
+
+    for (const g of games) {
+      if (!g.endTime) continue;
+      const dt = new Date(g.endTime * 1000);
+      const y = dt.getFullYear();
+      const m = dt.getMonth() + 1;
+      const d = dt.getDate();
+      const monthKey = `${y}-${String(m).padStart(2, '0')}`;
+      const dateKey = `${monthKey}-${String(d).padStart(2, '0')}`;
+      monthSet.add(monthKey);
+
+      let entry = dayMap.get(dateKey);
+      if (!entry) {
+        entry = {
+          dateKey,
+          day: d,
+          games: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          points: 0,
+          scoreRate: 0,
+        };
+        dayMap.set(dateKey, entry);
+      }
+
+      entry.games += 1;
+      if (g.result === 'win') {
+        entry.wins += 1;
+        entry.points += 1;
+      } else if (g.result === 'draw') {
+        entry.draws += 1;
+        entry.points += 0.5;
+      } else {
+        entry.losses += 1;
+      }
+      entry.scoreRate = (entry.points / entry.games) * 100;
+    }
+
+    const months = Array.from(monthSet).sort();
+    if (months.length === 0) {
+      const now = new Date();
+      months.push(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+    }
+
+    return { dayMap, months };
+  }, [games]);
+
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(
+    () => monthlyCalendar.months[monthlyCalendar.months.length - 1]
+  );
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const latest = monthlyCalendar.months[monthlyCalendar.months.length - 1];
+    setSelectedMonthKey(latest);
+    setSelectedDayKey(null);
+  }, [profile.username, monthlyCalendar.months]);
+
+  const activeMonthKey = monthlyCalendar.months.includes(selectedMonthKey)
+    ? selectedMonthKey
+    : monthlyCalendar.months[monthlyCalendar.months.length - 1];
+
+  const activeMonthData = useMemo(() => {
+    const [yearStr, monthStr] = activeMonthKey.split('-');
+    const year = Number(yearStr);
+    const monthIndex = Number(monthStr) - 1;
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+    const startOffset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+
+    const days: DailyActivityStat[] = [];
+    let totalGames = 0;
+    let totalWins = 0;
+    let totalDraws = 0;
+    let totalLosses = 0;
+    let totalPoints = 0;
+    let activeDays = 0;
+    let maxDayGames = 0;
+    let peakDay: DailyActivityStat | null = null;
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateKey = `${activeMonthKey}-${String(d).padStart(2, '0')}`;
+      const existing = monthlyCalendar.dayMap.get(dateKey);
+      const stat: DailyActivityStat = existing ?? {
+        dateKey,
+        day: d,
+        games: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        points: 0,
+        scoreRate: 0,
+      };
+      days.push(stat);
+      if (stat.games > 0) {
+        activeDays += 1;
+        totalGames += stat.games;
+        totalWins += stat.wins;
+        totalDraws += stat.draws;
+        totalLosses += stat.losses;
+        totalPoints += stat.points;
+        if (stat.games > maxDayGames) {
+          maxDayGames = stat.games;
+          peakDay = stat;
+        }
+      }
+    }
+
+    return {
+      year,
+      monthIndex,
+      label: `${MONTH_NAMES_ES[monthIndex]} ${year}`,
+      startOffset,
+      days,
+      totalGames,
+      totalWins,
+      totalDraws,
+      totalLosses,
+      scoreRate: totalGames > 0 ? (totalPoints / totalGames) * 100 : 0,
+      activeDays,
+      maxDayGames,
+      peakDay,
+    };
+  }, [activeMonthKey, monthlyCalendar.dayMap]);
 
   const ratingEntries = [
     { key: 'bullet', label: 'Bullet', data: profile.ratings.bullet },
@@ -173,35 +339,35 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
   return (
     <div className="flex flex-col gap-6">
       {/* Player Identity & Ratings Strip */}
-      <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="flex items-center gap-4 min-w-0">
+      <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
             {profile.avatarUrl && !imgError ? (
               <img
                 src={profile.avatarUrl}
                 alt={`Avatar de ${profile.username}`}
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="w-16 h-16 rounded-xl object-cover border border-[#f4d8cd]/20 shrink-0 bg-[#151b19]"
+                className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl object-cover border border-[#f4d8cd]/20 shrink-0 bg-[#151b19]"
               />
             ) : (
-              <div className="w-16 h-16 rounded-xl bg-[#151b19] border border-[#f4d8cd]/20 flex items-center justify-center text-xl font-display font-bold text-[#edb183] shrink-0">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl bg-[#151b19] border border-[#f4d8cd]/20 flex items-center justify-center text-base sm:text-xl font-display font-bold text-[#edb183] shrink-0">
                 {profile.username.slice(0, 2).toUpperCase()}
               </div>
             )}
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
                 {profile.title && (
                   <span className="font-mono text-xs font-semibold text-[#edb183]">
                     {profile.title}
                   </span>
                 )}
-                <h2 className="text-2xl font-display font-bold text-[#f4d8cd] truncate">
+                <h2 className="text-xl sm:text-2xl font-display font-bold text-[#f4d8cd] truncate">
                   {profile.username}
                 </h2>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#f4d8cd]/65">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#f4d8cd]/65">
                 <span>{profile.platform === 'chesscom' ? 'Chess.com' : 'Lichess'}</span>
                 {profile.countryCode && (
                   <>
@@ -223,12 +389,12 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                 </a>
               </div>
               {(onPlayTwin || onOpenQuiz) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
                   {onPlayTwin && (
                     <button
                       type="button"
                       onClick={onPlayTwin}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-[#1c2321] bg-[#e75a7c] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                       Jugar contra su gemelo
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -238,7 +404,7 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenQuiz}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-[#1c2321] bg-[#edb183] hover:bg-[#f4d8cd] rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                       Quiz: Acierta la refutación
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -249,7 +415,7 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 lg:gap-6 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-[#f4d8cd]/12 lg:pl-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-[#f4d8cd]/12 lg:pl-6">
             {ratingEntries.map((entry) => (
               <div key={entry.key} className="min-w-[84px]">
                 <div className="text-xs text-[#f4d8cd]/65">{entry.label}</div>
@@ -872,7 +1038,7 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-7 gap-2 items-end h-36 pt-5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 items-end h-36 pt-5">
             {weekdayList.map((day) => {
               const heightPct =
                 day.games > 0 ? Math.max(14, (day.games / maxWeekdayGames) * 100) : 4;
@@ -905,13 +1071,13 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                   </div>
                   <div className="text-center">
                     <div
-                      className={`text-[11px] font-medium ${
+                      className={`text-[10px] sm:text-[11px] font-medium ${
                         isPeak ? 'text-[#edb183]' : 'text-[#f4d8cd]/80'
                       }`}
                     >
                       {day.label}
                     </div>
-                    <div className="text-[10px] font-mono tabular-nums text-[#f4d8cd]/45">
+                    <div className="text-[9px] sm:text-[10px] font-mono tabular-nums text-[#f4d8cd]/45">
                       {day.games > 0 ? `${Math.round(day.scoreRate)}%` : '—'}
                     </div>
                   </div>
@@ -936,8 +1102,8 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-6 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
+        <div className="lg:col-span-6 bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
                 Actividad por hora (local)
@@ -946,10 +1112,10 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
                 Franjas horarias donde más juega y rinde {profile.username}
               </p>
             </div>
-            <span className="text-xs text-[#f4d8cd]/60 font-mono">12 AM – 11 PM</span>
+            <span className="text-xs text-[#f4d8cd]/60 font-mono shrink-0">12 AM – 11 PM</span>
           </div>
           <div>
-            <div className="h-36 flex items-end gap-1 pt-4">
+            <div className="h-36 flex items-end gap-0.5 sm:gap-1 pt-4">
               {metrics.hourlyActivity.map((bucket) => {
                 const heightPct =
                   bucket.games > 0 ? Math.max(12, (bucket.games / maxHourGames) * 100) : 4;
@@ -1001,6 +1167,257 @@ export const PlayerOverview: React.FC<PlayerOverviewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Monthly Daily Activity Squares Grid */}
+      {(() => {
+        const monthIdxInList = monthlyCalendar.months.indexOf(activeMonthKey);
+        const canPrevMonth = monthIdxInList > 0;
+        const canNextMonth =
+          monthIdxInList >= 0 && monthIdxInList < monthlyCalendar.months.length - 1;
+
+        const displayedDay =
+          (selectedDayKey &&
+            activeMonthData.days.find((d) => d.dateKey === selectedDayKey)) ||
+          activeMonthData.peakDay ||
+          activeMonthData.days[0];
+
+        const getSquareClass = (day: DailyActivityStat) => {
+          if (day.games === 0) {
+            return 'bg-[#151b19] border-[#f4d8cd]/8 text-[#f4d8cd]/35 hover:border-[#f4d8cd]/25';
+          }
+          const ratio =
+            activeMonthData.maxDayGames > 0 ? day.games / activeMonthData.maxDayGames : 0;
+          if (ratio >= 0.75) {
+            return 'bg-emerald-400 border-emerald-200/80 text-[#0c1612]';
+          }
+          if (ratio >= 0.5) {
+            return 'bg-emerald-500/85 border-emerald-300/60 text-[#0c1612]';
+          }
+          if (ratio >= 0.25) {
+            return 'bg-emerald-700/75 border-emerald-500/50 text-[#f4d8cd]';
+          }
+          return 'bg-emerald-950/90 border-emerald-700/45 text-[#f4d8cd]';
+        };
+
+        return (
+          <section className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#f4d8cd]/10">
+              <div>
+                <div className="flex items-center gap-2">
+                  <CalendarDays className="w-4 h-4 text-emerald-400" />
+                  <h3 className="text-sm font-display font-semibold text-[#f4d8cd]">
+                    Actividad mensual día a día
+                  </h3>
+                </div>
+                <p className="text-[11px] text-[#f4d8cd]/55 mt-0.5">
+                  Cada cuadro muestra un día del mes de {profile.username}. Toca un día para ver su detalle.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-1.5">
+                <button
+                  type="button"
+                  disabled={!canPrevMonth}
+                  onClick={() => {
+                    if (canPrevMonth) {
+                      setSelectedMonthKey(monthlyCalendar.months[monthIdxInList - 1]);
+                      setSelectedDayKey(null);
+                    }
+                  }}
+                  aria-label="Mes anterior"
+                  className="p-1.5 rounded-lg bg-[#151b19] border border-[#f4d8cd]/15 text-[#f4d8cd] hover:border-[#edb183]/50 disabled:opacity-35 transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                <select
+                  value={activeMonthKey}
+                  onChange={(e) => {
+                    setSelectedMonthKey(e.target.value);
+                    setSelectedDayKey(null);
+                  }}
+                  aria-label="Seleccionar mes"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
+                >
+                  {[...monthlyCalendar.months].reverse().map((mk) => {
+                    const [yy, mm] = mk.split('-');
+                    return (
+                      <option key={mk} value={mk}>
+                        {MONTH_NAMES_ES[Number(mm) - 1]} {yy}
+                      </option>
+                    );
+                  })}
+                </select>
+
+                <button
+                  type="button"
+                  disabled={!canNextMonth}
+                  onClick={() => {
+                    if (canNextMonth) {
+                      setSelectedMonthKey(monthlyCalendar.months[monthIdxInList + 1]);
+                      setSelectedDayKey(null);
+                    }
+                  }}
+                  aria-label="Mes siguiente"
+                  className="p-1.5 rounded-lg bg-[#151b19] border border-[#f4d8cd]/15 text-[#f4d8cd] hover:border-[#edb183]/50 disabled:opacity-35 transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Monthly KPIs */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-3 py-2">
+                <div className="text-[11px] text-[#f4d8cd]/55">Partidas en {MONTH_NAMES_ES[activeMonthData.monthIndex]}</div>
+                <div className="font-mono font-bold text-sm sm:text-base tabular-nums text-[#f4d8cd] mt-0.5">
+                  {activeMonthData.totalGames.toLocaleString('es-ES')}
+                </div>
+              </div>
+              <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-3 py-2">
+                <div className="text-[11px] text-[#f4d8cd]/55">Días con actividad</div>
+                <div className="font-mono font-bold text-sm sm:text-base tabular-nums text-[#edb183] mt-0.5">
+                  {activeMonthData.activeDays} / {activeMonthData.days.length}
+                </div>
+              </div>
+              <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-3 py-2">
+                <div className="text-[11px] text-[#f4d8cd]/55">Balance del mes</div>
+                <div className="font-mono font-bold text-sm sm:text-base tabular-nums text-[#f4d8cd] mt-0.5">
+                  {activeMonthData.totalWins}V · {activeMonthData.totalDraws}E · {activeMonthData.totalLosses}D
+                </div>
+              </div>
+              <div className="bg-[#151b19]/75 border border-[#f4d8cd]/10 rounded-lg px-3 py-2">
+                <div className="text-[11px] text-[#f4d8cd]/55">Día pico</div>
+                <div className="font-mono font-bold text-sm sm:text-base tabular-nums text-emerald-400 mt-0.5">
+                  {activeMonthData.peakDay
+                    ? `Día ${activeMonthData.peakDay.day} (${activeMonthData.peakDay.games} p.)`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* Weekday Header + Day Squares Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-8">
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5 text-center text-[10px] sm:text-[11px] font-medium text-[#f4d8cd]/55">
+                  {WEEKDAY_SHORT_ES.map((wd) => (
+                    <div key={wd}>{wd}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                  {Array.from({ length: activeMonthData.startOffset }, (_, idx) => (
+                    <div
+                      key={`empty-${idx}`}
+                      className="aspect-square rounded-md bg-[#151b19]/25 border border-transparent"
+                      aria-hidden="true"
+                    />
+                  ))}
+
+                  {activeMonthData.days.map((dayStat) => {
+                    const isSelected = displayedDay?.dateKey === dayStat.dateKey;
+                    return (
+                      <button
+                        key={dayStat.dateKey}
+                        type="button"
+                        onClick={() => setSelectedDayKey(dayStat.dateKey)}
+                        onMouseEnter={() => setSelectedDayKey(dayStat.dateKey)}
+                        title={
+                          dayStat.games > 0
+                            ? `${dayStat.day} de ${activeMonthData.label}: ${dayStat.games} partidas (${dayStat.wins}V-${dayStat.draws}E-${dayStat.losses}D · ${dayStat.scoreRate.toFixed(0)}%)`
+                            : `${dayStat.day} de ${activeMonthData.label}: sin partidas`
+                        }
+                        className={`aspect-square rounded-md border p-1 sm:p-1.5 flex flex-col justify-between text-left transition-all focus:outline-none ${getSquareClass(
+                          dayStat
+                        )} ${isSelected ? 'ring-2 ring-white z-10' : ''}`}
+                      >
+                        <span className="text-[9px] sm:text-[10px] font-mono leading-none opacity-80">
+                          {dayStat.day}
+                        </span>
+                        <span className="self-end text-[10px] sm:text-xs font-mono font-bold tabular-nums leading-none">
+                          {dayStat.games > 0 ? dayStat.games : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selected Day Detail + Intensity Legend */}
+              <div className="lg:col-span-4 flex flex-col gap-3">
+                {displayedDay && (
+                  <div className="bg-[#151b19] border border-[#f4d8cd]/12 rounded-xl p-3.5 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#f4d8cd]">
+                        {displayedDay.day} de {activeMonthData.label}
+                      </span>
+                      <span className="text-xs font-mono font-bold tabular-nums text-emerald-400">
+                        {displayedDay.games}{' '}
+                        {displayedDay.games === 1 ? 'partida' : 'partidas'}
+                      </span>
+                    </div>
+
+                    {displayedDay.games > 0 ? (
+                      <>
+                        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#f4d8cd]/75">
+                          <span>
+                            {displayedDay.wins}V · {displayedDay.draws}E · {displayedDay.losses}D
+                          </span>
+                          <span className="text-[#edb183] font-semibold">
+                            {displayedDay.scoreRate.toFixed(0)}% pts
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-sm overflow-hidden flex bg-[#09090b] border border-[#f4d8cd]/20">
+                          {displayedDay.wins > 0 && (
+                            <div
+                              style={{
+                                width: `${(displayedDay.wins / displayedDay.games) * 100}%`,
+                              }}
+                              className="bg-white"
+                            />
+                          )}
+                          {displayedDay.draws > 0 && (
+                            <div
+                              style={{
+                                width: `${(displayedDay.draws / displayedDay.games) * 100}%`,
+                              }}
+                              className="bg-[#737373]"
+                            />
+                          )}
+                          {displayedDay.losses > 0 && (
+                            <div
+                              style={{
+                                width: `${(displayedDay.losses / displayedDay.games) * 100}%`,
+                              }}
+                              className="bg-[#09090b]"
+                            />
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-[#f4d8cd]/50">
+                        Sin partidas registradas en esta fecha dentro de la muestra cargada.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="bg-[#151b19]/60 border border-[#f4d8cd]/10 rounded-xl p-3 flex items-center justify-between text-[11px] text-[#f4d8cd]/65">
+                  <span>Menos</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-3.5 rounded-[3px] bg-[#151b19] border border-[#f4d8cd]/15" title="0 partidas" />
+                    <span className="w-3.5 h-3.5 rounded-[3px] bg-emerald-950/90 border border-emerald-700/45" title="Actividad baja" />
+                    <span className="w-3.5 h-3.5 rounded-[3px] bg-emerald-700/75 border border-emerald-500/50" title="Actividad media" />
+                    <span className="w-3.5 h-3.5 rounded-[3px] bg-emerald-500/85 border border-emerald-300/60" title="Actividad alta" />
+                    <span className="w-3.5 h-3.5 rounded-[3px] bg-emerald-400 border border-white/60" title="Día pico" />
+                  </div>
+                  <span>Más</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 };
