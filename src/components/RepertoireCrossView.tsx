@@ -495,7 +495,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <Sparkles className="w-4 h-4 text-[#edb183]" />
               </div>
               {activeScenario.bestMatchup ? (
-                <div>
+                <div className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xl font-mono font-bold tabular-nums text-[#edb183]">
                       {activeScenario.bestMatchup.expectedUserEdge.toFixed(0)}% a tu favor
@@ -510,20 +510,35 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                       Estudio <ArrowUpRight className="w-3 h-3" />
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-[#f4d8cd]/85 truncate font-mono">
+                  <div className="text-xs font-semibold text-[#f4d8cd] leading-snug">
+                    {activeScenario.bestMatchup.eco && activeScenario.bestMatchup.eco !== '—' && (
+                      <span className="font-mono text-[#edb183] mr-1.5">
+                        {activeScenario.bestMatchup.eco}
+                      </span>
+                    )}
+                    <span>{activeScenario.bestMatchup.openingName}</span>
+                  </div>
+                  <p className="text-[11px] text-[#f4d8cd]/75 font-mono break-words">
                     {activeScenario.bestMatchup.movesText}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#f4d8cd]/60 leading-snug">
-                    Tú sumas{' '}
-                    <span className="font-mono text-[#edb183]">
-                      {activeScenario.bestMatchup.myScoreRate.toFixed(0)}%
-                    </span>{' '}
-                    ({activeScenario.bestMatchup.myGames} p.) y {rivalProfile.username} solo{' '}
-                    <span className="font-mono text-[#f4d8cd]">
-                      {activeScenario.bestMatchup.rivalScoreRate.toFixed(0)}%
-                    </span>{' '}
-                    ({activeScenario.bestMatchup.rivalGames} p.).
-                  </p>
+                  <div className="text-[11px] text-[#f4d8cd]/75 leading-snug pt-1 border-t border-[#f4d8cd]/10">
+                    <div>
+                      <strong className="text-[#f4d8cd]">Tú ({myProfile!.username})</strong> con{' '}
+                      {scenarioColor === 'white' ? 'Blancas' : 'Negras'}:{' '}
+                      <span className="font-mono text-[#edb183]">
+                        {activeScenario.bestMatchup.myScoreRate.toFixed(0)}%
+                      </span>{' '}
+                      ({activeScenario.bestMatchup.myGames} p.)
+                    </div>
+                    <div>
+                      <strong className="text-[#f4d8cd]">{rivalProfile.username}</strong> con{' '}
+                      {scenarioColor === 'white' ? 'Negras' : 'Blancas'}:{' '}
+                      <span className="font-mono text-[#f4d8cd]">
+                        {activeScenario.bestMatchup.rivalScoreRate.toFixed(0)}%
+                      </span>{' '}
+                      ({activeScenario.bestMatchup.rivalGames} p.)
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <p className="text-xs text-[#f4d8cd]/55">
@@ -538,7 +553,7 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                 <ShieldAlert className="w-4 h-4 text-[#f15152]" />
               </div>
               {activeScenario.dangerMatchup ? (
-                <div>
+                <div className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xl font-mono font-bold tabular-nums text-[#f15152]">
                       {activeScenario.dangerMatchup.expectedUserEdge.toFixed(0)}% a tu favor
@@ -553,20 +568,35 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
                       Revisar <ArrowUpRight className="w-3 h-3" />
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-[#f4d8cd]/85 truncate font-mono">
+                  <div className="text-xs font-semibold text-[#f4d8cd] leading-snug">
+                    {activeScenario.dangerMatchup.eco && activeScenario.dangerMatchup.eco !== '—' && (
+                      <span className="font-mono text-[#edb183] mr-1.5">
+                        {activeScenario.dangerMatchup.eco}
+                      </span>
+                    )}
+                    <span>{activeScenario.dangerMatchup.openingName}</span>
+                  </div>
+                  <p className="text-[11px] text-[#f4d8cd]/75 font-mono break-words">
                     {activeScenario.dangerMatchup.movesText}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#f4d8cd]/60 leading-snug">
-                    Tú sumas{' '}
-                    <span className="font-mono text-[#f15152]">
-                      {activeScenario.dangerMatchup.myScoreRate.toFixed(0)}%
-                    </span>{' '}
-                    ({activeScenario.dangerMatchup.myGames} p.) y {rivalProfile.username} logra{' '}
-                    <span className="font-mono text-[#f4d8cd]">
-                      {activeScenario.dangerMatchup.rivalScoreRate.toFixed(0)}%
-                    </span>{' '}
-                    ({activeScenario.dangerMatchup.rivalGames} p.).
-                  </p>
+                  <div className="text-[11px] text-[#f4d8cd]/75 leading-snug pt-1 border-t border-[#f4d8cd]/10">
+                    <div>
+                      <strong className="text-[#f4d8cd]">Tú ({myProfile!.username})</strong> con{' '}
+                      {scenarioColor === 'white' ? 'Blancas' : 'Negras'}:{' '}
+                      <span className="font-mono text-[#f15152]">
+                        {activeScenario.dangerMatchup.myScoreRate.toFixed(0)}%
+                      </span>{' '}
+                      ({activeScenario.dangerMatchup.myGames} p.)
+                    </div>
+                    <div>
+                      <strong className="text-[#f4d8cd]">{rivalProfile.username}</strong> con{' '}
+                      {scenarioColor === 'white' ? 'Negras' : 'Blancas'}:{' '}
+                      <span className="font-mono text-[#f4d8cd]">
+                        {activeScenario.dangerMatchup.rivalScoreRate.toFixed(0)}%
+                      </span>{' '}
+                      ({activeScenario.dangerMatchup.rivalGames} p.)
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <p className="text-xs text-[#f4d8cd]/60 leading-relaxed">
