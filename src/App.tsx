@@ -22,6 +22,7 @@ import {
   buildOpeningTree,
   computeOpeningsSummary,
   computePsychologicalMetrics,
+  parseGameFastForAnalytics,
   parseGamesChunked,
   type ParsedGameData,
 } from './utils/chessAnalytics';
@@ -192,6 +193,9 @@ export default function App() {
   const activeRunIdRef = useRef<number>(0);
   const partialGamesRef = useRef<NormalizedGame[]>([]);
   const partialProfileRef = useRef<PlayerProfile | null>(null);
+  const partialParsedMapRef = useRef<Map<string, ParsedGameData>>(new Map());
+  const partialParseCursorRef = useRef<number>(0);
+  const partialParseRunningRef = useRef<boolean>(false);
 
   const [savedMyPlayer, setSavedMyPlayer] = useState<{ username: string; platform: Platform }>(
     () => loadSavedMyPlayer()
@@ -205,6 +209,9 @@ export default function App() {
   const myRunIdRef = useRef<number>(0);
   const myPartialGamesRef = useRef<NormalizedGame[]>([]);
   const myPartialProfileRef = useRef<PlayerProfile | null>(null);
+  const myPartialParsedMapRef = useRef<Map<string, ParsedGameData>>(new Map());
+  const myPartialParseCursorRef = useRef<number>(0);
+  const myPartialParseRunningRef = useRef<boolean>(false);
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -265,6 +272,37 @@ export default function App() {
     setShowRecentDropdown(false);
   };
 
+  const pumpBackgroundParse = async (
+    runId: number,
+    gamesRef: React.MutableRefObject<NormalizedGame[]>,
+    parsedMapRef: React.MutableRefObject<Map<string, ParsedGameData>>,
+    cursorRef: React.MutableRefObject<number>,
+    runningRef: React.MutableRefObject<boolean>,
+    runIdRef: React.MutableRefObject<number>
+  ) => {
+    if (runningRef.current || runIdRef.current !== runId) return;
+    runningRef.current = true;
+    try {
+      while (runIdRef.current === runId && cursorRef.current < gamesRef.current.length) {
+        const sliceStart = performance.now();
+        while (cursorRef.current < gamesRef.current.length) {
+          const g = gamesRef.current[cursorRef.current++];
+          if (g && !parsedMapRef.current.has(g.id)) {
+            parsedMapRef.current.set(g.id, parseGameFastForAnalytics(g));
+          }
+          if ((cursorRef.current & 15) === 0 && performance.now() - sliceStart >= 8) {
+            break;
+          }
+        }
+        if (runIdRef.current === runId && cursorRef.current < gamesRef.current.length) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+    } finally {
+      runningRef.current = false;
+    }
+  };
+
   const finalizeAnalysis = async (
     runId: number,
     profile: PlayerProfile,
@@ -272,7 +310,12 @@ export default function App() {
   ) => {
     if (activeRunIdRef.current !== runId) return;
 
-    if (collectedGames.length === 0) {
+    const orderedGames =
+      collectedGames.length > 1
+        ? [...collectedGames].sort((a, b) => b.endTime - a.endTime)
+        : collectedGames;
+
+    if (orderedGames.length === 0) {
       setError(
         `El jugador "${profile.username}" existe, pero no tiene partidas estándar en el ritmo seleccionado.`
       );
@@ -290,19 +333,24 @@ export default function App() {
 
     setProgress((prev) => ({
       phase: 'parsing',
-      fetchedCount: collectedGames.length,
-      totalExpected: prev?.totalExpected || collectedGames.length,
+      fetchedCount: orderedGames.length,
+      totalExpected: prev?.totalExpected || orderedGames.length,
       archiveIndex: prev?.archiveIndex,
       totalArchives: prev?.totalArchives,
-      parsedCount: 0,
+      parsedCount: Math.min(orderedGames.length, partialParsedMapRef.current.size),
     }));
 
-    const parsed = await parseGamesChunked(collectedGames, undefined, (done) => {
-      if (activeRunIdRef.current !== runId) return;
-      setProgress((prev) =>
-        prev ? { ...prev, phase: 'parsing', parsedCount: done } : null
-      );
-    });
+    const parsed = await parseGamesChunked(
+      orderedGames,
+      partialParsedMapRef.current,
+      (done) => {
+        if (activeRunIdRef.current !== runId) return;
+        setProgress((prev) =>
+          prev ? { ...prev, phase: 'parsing', parsedCount: done } : null
+        );
+      },
+      () => activeRunIdRef.current !== runId
+    );
 
     if (activeRunIdRef.current !== runId) return;
 
@@ -311,9 +359,9 @@ export default function App() {
     setParsedMap(parsed);
     setScoutData({
       profile,
-      games: collectedGames,
+      games: orderedGames,
       fetchedAt: Date.now(),
-      sourceGameCount: collectedGames.length,
+      sourceGameCount: orderedGames.length,
     });
     setActiveTab('overview');
     setSelectedGame(null);
@@ -360,6 +408,9 @@ export default function App() {
     activeRunIdRef.current = runId;
     partialGamesRef.current = [];
     partialProfileRef.current = null;
+    partialParsedMapRef.current = new Map();
+    partialParseCursorRef.current = 0;
+    partialParseRunningRef.current = false;
 
     setShowRecentDropdown(false);
     setLoading(true);
@@ -401,6 +452,14 @@ export default function App() {
           }
           if (msg.games.length > 0) {
             partialGamesRef.current.push(...msg.games);
+            pumpBackgroundParse(
+              runId,
+              partialGamesRef,
+              partialParsedMapRef,
+              partialParseCursorRef,
+              partialParseRunningRef,
+              activeRunIdRef
+            );
           }
           setProgress((prev) => ({
             phase: 'downloading',
@@ -454,7 +513,12 @@ export default function App() {
     collectedGames: NormalizedGame[]
   ) => {
     if (myRunIdRef.current !== runId) return;
-    if (collectedGames.length === 0) {
+    const orderedGames =
+      collectedGames.length > 1
+        ? [...collectedGames].sort((a, b) => b.endTime - a.endTime)
+        : collectedGames;
+
+    if (orderedGames.length === 0) {
       setMyError(
         `El usuario "${profile.username}" existe, pero no tiene partidas estándar en ese ritmo.`
       );
@@ -463,13 +527,18 @@ export default function App() {
       return;
     }
 
-    setMyProgressText(`Analizando tus ${collectedGames.length.toLocaleString('es-ES')} partidas...`);
-    const parsed = await parseGamesChunked(collectedGames, undefined, (done) => {
-      if (myRunIdRef.current !== runId) return;
-      setMyProgressText(
-        `Analizando tu repertorio: ${done.toLocaleString('es-ES')} / ${collectedGames.length.toLocaleString('es-ES')} partidas`
-      );
-    });
+    setMyProgressText(`Analizando tus ${orderedGames.length.toLocaleString('es-ES')} partidas...`);
+    const parsed = await parseGamesChunked(
+      orderedGames,
+      myPartialParsedMapRef.current,
+      (done) => {
+        if (myRunIdRef.current !== runId) return;
+        setMyProgressText(
+          `Analizando tu repertorio: ${done.toLocaleString('es-ES')} / ${orderedGames.length.toLocaleString('es-ES')} partidas`
+        );
+      },
+      () => myRunIdRef.current !== runId
+    );
     if (myRunIdRef.current !== runId) return;
 
     saveMyPlayer(profile.username, profile.platform);
@@ -477,9 +546,9 @@ export default function App() {
     setMyParsedMap(parsed);
     setMyScoutData({
       profile,
-      games: collectedGames,
+      games: orderedGames,
       fetchedAt: Date.now(),
-      sourceGameCount: collectedGames.length,
+      sourceGameCount: orderedGames.length,
     });
     setMyLoading(false);
     setMyProgressText(null);
@@ -503,6 +572,9 @@ export default function App() {
     myRunIdRef.current = runId;
     myPartialGamesRef.current = [];
     myPartialProfileRef.current = null;
+    myPartialParsedMapRef.current = new Map();
+    myPartialParseCursorRef.current = 0;
+    myPartialParseRunningRef.current = false;
 
     setMyLoading(true);
     setMyError(null);
@@ -531,6 +603,14 @@ export default function App() {
           }
           if (msg.games.length > 0) {
             myPartialGamesRef.current.push(...msg.games);
+            pumpBackgroundParse(
+              runId,
+              myPartialGamesRef,
+              myPartialParsedMapRef,
+              myPartialParseCursorRef,
+              myPartialParseRunningRef,
+              myRunIdRef
+            );
           }
           setMyProgressText(
             `Descargando tu historial: ${myPartialGamesRef.current.length.toLocaleString('es-ES')} partidas`
@@ -1069,10 +1149,14 @@ export default function App() {
                 aria-label="Cantidad de partidas"
                 className="w-full lg:w-auto px-2.5 sm:px-3 py-2 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
               >
-                <option value={0}>Todas las partidas</option>
+                <option value={0}>Todas las partidas (sin límite)</option>
                 <option value={100}>Últimas 100</option>
                 <option value={300}>Últimas 300</option>
                 <option value={1000}>Últimas 1.000</option>
+                <option value={3000}>Últimas 3.000</option>
+                <option value={10000}>Últimas 10.000</option>
+                <option value={15000}>Últimas 15.000</option>
+                <option value={25000}>Últimas 25.000</option>
               </select>
 
               <button
@@ -1195,10 +1279,14 @@ export default function App() {
                         aria-label="Número de partidas"
                         className="w-full sm:w-auto px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs bg-[#151b19] border border-[#f4d8cd]/15 rounded-lg text-[#f4d8cd] focus:outline-none focus:border-[#e75a7c]"
                       >
-                        <option value={0}>Todas las partidas</option>
+                        <option value={0}>Todas las partidas (sin límite)</option>
                         <option value={100}>Últimas 100</option>
                         <option value={300}>Últimas 300</option>
                         <option value={1000}>Últimas 1.000</option>
+                        <option value={3000}>Últimas 3.000</option>
+                        <option value={10000}>Últimas 10.000</option>
+                        <option value={15000}>Últimas 15.000</option>
+                        <option value={25000}>Últimas 25.000</option>
                       </select>
                     </div>
                   </div>

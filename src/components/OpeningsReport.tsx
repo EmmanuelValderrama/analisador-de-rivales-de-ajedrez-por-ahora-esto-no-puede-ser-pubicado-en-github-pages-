@@ -18,6 +18,7 @@ export const OpeningsReport: React.FC<OpeningsReportProps> = ({
   const [colorTab, setColorTab] = useState<'white' | 'black'>('white');
   const [sortBy, setSortBy] = useState<'games' | 'worst' | 'best'>('games');
   const [query, setQuery] = useState('');
+  const [showAllRows, setShowAllRows] = useState(false);
 
   const rows = useMemo(() => {
     const source = colorTab === 'white' ? whiteOpenings : blackOpenings;
@@ -37,6 +38,8 @@ export const OpeningsReport: React.FC<OpeningsReportProps> = ({
       return b.games - a.games;
     });
   }, [colorTab, whiteOpenings, blackOpenings, sortBy, query]);
+
+  const visibleRows = showAllRows ? rows : rows.slice(0, 100);
 
   return (
     <div className="bg-[#232b29] border border-[#f4d8cd]/12 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
@@ -120,7 +123,7 @@ export const OpeningsReport: React.FC<OpeningsReportProps> = ({
         <>
           {/* Mobile Card List */}
           <div className="md:hidden flex flex-col divide-y divide-[#f4d8cd]/10">
-            {rows.map((op) => {
+            {visibleRows.map((op) => {
               const wPct = (op.wins / op.games) * 100;
               const dPct = (op.draws / op.games) * 100;
               const lPct = (op.losses / op.games) * 100;
@@ -201,7 +204,7 @@ export const OpeningsReport: React.FC<OpeningsReportProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f4d8cd]/10 text-sm">
-                {rows.map((op) => {
+                {visibleRows.map((op) => {
                   const wPct = (op.wins / op.games) * 100;
                   const dPct = (op.draws / op.games) * 100;
                   const lPct = (op.losses / op.games) * 100;
@@ -293,6 +296,21 @@ export const OpeningsReport: React.FC<OpeningsReportProps> = ({
               </tbody>
             </table>
           </div>
+
+          {rows.length > 100 && (
+            <div className="pt-3 border-t border-[#f4d8cd]/12 flex items-center justify-between gap-3 text-xs text-[#f4d8cd]/70">
+              <span className="font-mono tabular-nums">
+                Mostrando {visibleRows.length} de {rows.length} aperturas
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllRows((v) => !v)}
+                className="px-3 py-1.5 rounded-lg bg-[#151b19] border border-[#f4d8cd]/15 text-[#f4d8cd] hover:bg-[#1c2321] transition-colors"
+              >
+                {showAllRows ? 'Ver menos' : `Ver todas (${rows.length})`}
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

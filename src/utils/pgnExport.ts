@@ -56,6 +56,18 @@ export function formatGameAsPgn(game: NormalizedGame, playerUsername: string): s
   }
 
   let movetext = raw;
+  if (movetext && !/^1\./.test(movetext)) {
+    const tokens = movetext.split(/\s+/).filter(Boolean);
+    const formatted: string[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (i % 2 === 0) {
+        formatted.push(`${Math.floor(i / 2) + 1}. ${tokens[i]}`);
+      } else {
+        formatted.push(tokens[i]);
+      }
+    }
+    movetext = formatted.join(' ');
+  }
   if (
     movetext &&
     !/\b(1-0|0-1|1\/2-1\/2|\*)\s*$/.test(movetext)

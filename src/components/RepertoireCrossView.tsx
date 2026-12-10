@@ -326,7 +326,10 @@ export const RepertoireCrossView: React.FC<RepertoireCrossViewProps> = ({
             <option value={300}>Tus últimas 300</option>
             <option value={500}>Tus últimas 500</option>
             <option value={1000}>Tus últimas 1.000</option>
-            <option value={0}>Todas tus partidas</option>
+            <option value={3000}>Tus últimas 3.000</option>
+            <option value={10000}>Tus últimas 10.000</option>
+            <option value={15000}>Tus últimas 15.000</option>
+            <option value={0}>Todas tus partidas (sin límite)</option>
           </select>
 
           <button

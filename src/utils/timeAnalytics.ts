@@ -1,5 +1,5 @@
-import { Chess } from 'chess.js';
 import type { NormalizedGame, TimeClass } from '../types/chess';
+import { fastReplayMaterial } from './chessAnalytics';
 import { translateOpeningName } from './ecoNamesEs';
 
 export interface OpeningTheoryExitStat {
@@ -70,8 +70,31 @@ function parseClockComments(pgn: string): number[] {
 }
 
 function extractSanTokens(pgn: string): string[] {
-  const cleaned = pgn
-    .replace(/\[[^\]]*\]/g, ' ')
+  if (!pgn) return [];
+  let body = pgn;
+  if (body.charCodeAt(0) === 91 /* '[' */) {
+    const dblLf = body.indexOf('\n\n');
+    const dblCrLf = body.indexOf('\r\n\r\n');
+    if (dblLf !== -1) body = body.slice(dblLf + 2);
+    else if (dblCrLf !== -1) body = body.slice(dblCrLf + 4);
+    else {
+      const lastBracket = body.lastIndexOf(']');
+      if (lastBracket !== -1) body = body.slice(lastBracket + 1);
+    }
+  }
+
+  if (!body.includes('{') && !body.includes('(') && !body.includes('.') && !body.includes('$')) {
+    const trimmed = body.trim();
+    if (!trimmed) return [];
+    const tokens = trimmed.split(/\s+/);
+    const last = tokens[tokens.length - 1];
+    if (last === '1-0' || last === '0-1' || last === '1/2-1/2' || last === '*') {
+      tokens.pop();
+    }
+    return tokens;
+  }
+
+  const cleaned = body
     .replace(/\{[^}]*\}/g, ' ')
     .replace(/\([^)]*\)/g, ' ')
     .replace(/\$\d+/g, ' ')
@@ -152,7 +175,6 @@ function analyzeSingleGameTime(game: NormalizedGame): AnalyzedGameTimeRecord {
   }
 
   base.hasClockData = true;
-  const chess = new Chess();
   let wMat = 39;
   let bMat = 39;
   let wNonPawn = 31;
@@ -166,43 +188,35 @@ function analyzeSingleGameTime(game: NormalizedGame): AnalyzedGameTimeRecord {
   let endgameStartPly: number | null = null;
 
   const limitPlies = Math.min(tokens.length, clockValues.length);
-  for (let i = 0; i < limitPlies; i++) {
-    let res;
-    try {
-      res = chess.move(tokens[i]);
-    } catch {
-      break;
-    }
-    if (!res) break;
-
+  fastReplayMaterial(tokens, limitPlies, (i, captured, promotion, isMate) => {
     const isWhite = i % 2 === 0;
-    if (res.captured) {
-      const capVal = PIECE_VALUES[res.captured] ?? 0;
+    if (captured) {
+      const capVal = PIECE_VALUES[captured] ?? 0;
       if (isWhite) {
         bMat -= capVal;
-        if (res.captured !== 'p') bNonPawn -= capVal;
-        if (res.captured === 'q') bQueens = Math.max(0, bQueens - 1);
+        if (captured !== 'p') bNonPawn -= capVal;
+        if (captured === 'q') bQueens = Math.max(0, bQueens - 1);
       } else {
         wMat -= capVal;
-        if (res.captured !== 'p') wNonPawn -= capVal;
-        if (res.captured === 'q') wQueens = Math.max(0, wQueens - 1);
+        if (captured !== 'p') wNonPawn -= capVal;
+        if (captured === 'q') wQueens = Math.max(0, wQueens - 1);
       }
     }
-    if (res.promotion) {
-      const promoVal = PIECE_VALUES[res.promotion] ?? 0;
+    if (promotion) {
+      const promoVal = PIECE_VALUES[promotion] ?? 0;
       if (isWhite) {
         wMat += promoVal - 1;
         wNonPawn += promoVal;
-        if (res.promotion === 'q') wQueens++;
+        if (promotion === 'q') wQueens++;
       } else {
         bMat += promoVal - 1;
         bNonPawn += promoVal;
-        if (res.promotion === 'q') bQueens++;
+        if (promotion === 'q') bQueens++;
       }
     }
 
     balanceAfterPly.push(wMat - bMat);
-    isMateAfterPly.push(res.san.includes('#'));
+    isMateAfterPly.push(isMate);
 
     if (
       endgameStartPly === null &&
@@ -211,7 +225,7 @@ function analyzeSingleGameTime(game: NormalizedGame): AnalyzedGameTimeRecord {
     ) {
       endgameStartPly = i + 1;
     }
-  }
+  });
 
   const playedPlies = balanceAfterPly.length - 1;
   if (playedPlies < 4) {
@@ -506,18 +520,29 @@ export async function analyzeTimeManagementChunked(
   shouldCancel?: () => boolean
 ): Promise<TimeManagementReport> {
   const records: AnalyzedGameTimeRecord[] = [];
-  const chunkSize = 50;
+  const total = games.length;
+  let i = 0;
+  let lastReportAt = 0;
 
-  for (let i = 0; i < games.length; i += chunkSize) {
+  while (i < total) {
     if (shouldCancel?.()) break;
-    const end = Math.min(i + chunkSize, games.length);
-    for (let j = i; j < end; j++) {
-      records.push(analyzeSingleGameTime(games[j]));
+    const sliceStart = performance.now();
+
+    while (i < total) {
+      records.push(analyzeSingleGameTime(games[i]));
+      i += 1;
+      if ((i & 15) === 0 && performance.now() - sliceStart >= 12) {
+        break;
+      }
     }
-    if (onPartial && (end === games.length || end % 100 === 0 || end <= 50)) {
+
+    const now = performance.now();
+    if (onPartial && (i === total || lastReportAt === 0 || now - lastReportAt >= 500)) {
+      lastReportAt = now;
       onPartial(buildTimeManagementReport(records));
     }
-    if (end < games.length) {
+
+    if (i < total && !shouldCancel?.()) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }

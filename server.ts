@@ -16,8 +16,9 @@ const LICHESS_HEADERS = {
 };
 
 function extractPgnHeader(pgn: string, header: string): string {
+  const head = pgn.length > 900 ? pgn.slice(0, 900) : pgn;
   const regex = new RegExp(`\\[${header}\\s+"([^"]*)"\\]`, 'i');
-  const match = pgn.match(regex);
+  const match = head.match(regex);
   return match ? match[1] : '';
 }
 
@@ -83,13 +84,18 @@ function mapLichessTermination(status: string): TerminationType {
   }
 }
 
-async function fetchWithRetry(url: string, init: RequestInit, retries = 2): Promise<Response> {
+async function fetchWithRetry(url: string, init: RequestInit, retries = 3): Promise<Response> {
   let attempt = 0;
   while (true) {
     const res = await fetch(url, init);
-    if (res.status === 429 && attempt < retries) {
+    if ((res.status === 429 || res.status === 503) && attempt < retries) {
       attempt += 1;
-      await new Promise((r) => setTimeout(r, 1200 * attempt));
+      const retryAfter = Number(res.headers.get('retry-after'));
+      const waitMs =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 4000)
+          : 550 * attempt + Math.floor(Math.random() * 250);
+      await new Promise((r) => setTimeout(r, waitMs));
       continue;
     }
     return res;
@@ -393,7 +399,7 @@ async function startServer() {
         sendEvent({ type: 'profile', profile, totalExpected });
 
         const params = new URLSearchParams({
-          pgnInJson: 'true',
+          pgnInJson: 'false',
           opening: 'true',
           clocks: 'true',
           evals: 'false',
@@ -452,7 +458,7 @@ async function startServer() {
             ) {
               batch.push(parsed);
               totalFetched += 1;
-              if (batch.length >= 60) {
+              if (batch.length >= 120) {
                 sendEvent({ type: 'games', games: batch, totalFetched, totalExpected });
                 batch = [];
               }
@@ -479,7 +485,7 @@ async function startServer() {
         sendEvent({ type: 'done', totalFetched });
         return res.end();
       } else {
-        // Chess.com monthly archives streaming
+        // Chess.com monthly archives streaming with rolling concurrent worker pool
         const { cleanUser, profile, archives } = await getChessComProfileAndArchives(
           username,
           abortController.signal
@@ -493,43 +499,71 @@ async function startServer() {
         });
 
         let totalFetched = 0;
-        const batchConcurrency = 2;
+        let nextArchiveIdx = 0;
+        let completedArchives = 0;
+        const workerCount = Math.min(6, Math.max(1, archives.length));
 
-        for (let i = 0; i < archives.length && !closed; i += batchConcurrency) {
-          if (limit > 0 && totalFetched >= limit) break;
+        const runWorker = async () => {
+          while (!closed) {
+            if (limit > 0 && totalFetched >= limit) break;
+            const idx = nextArchiveIdx++;
+            if (idx >= archives.length) break;
 
-          const chunkUrls = archives.slice(i, i + batchConcurrency);
-          const chunkResults = await Promise.all(
-            chunkUrls.map(async (archiveUrl) => {
-              try {
-                const archiveRes = await fetchWithRetry(archiveUrl, {
-                  headers: CHESSCOM_HEADERS,
-                  signal: abortController.signal,
-                });
-                if (!archiveRes.ok) return [];
+            const archiveUrl = archives[idx];
+            let archiveGames: NormalizedGame[] = [];
+            try {
+              const archiveRes = await fetchWithRetry(archiveUrl, {
+                headers: CHESSCOM_HEADERS,
+                signal: abortController.signal,
+              });
+              if (archiveRes.ok) {
                 const data: any = await archiveRes.json();
                 const rawList: any[] = Array.isArray(data.games) ? [...data.games].reverse() : [];
-                return normalizeChessComArchiveGames(rawList, cleanUser, timeClass);
-              } catch {
-                return [];
+                archiveGames = normalizeChessComArchiveGames(rawList, cleanUser, timeClass);
               }
-            })
-          );
+            } catch {
+              archiveGames = [];
+            }
 
-          let chunkGames = chunkResults.flat();
-          if (limit > 0 && totalFetched + chunkGames.length > limit) {
-            chunkGames = chunkGames.slice(0, limit - totalFetched);
+            completedArchives += 1;
+            if (closed) break;
+
+            let accepted = archiveGames;
+            if (limit > 0) {
+              const remaining = limit - totalFetched;
+              if (remaining <= 0) break;
+              if (accepted.length > remaining) {
+                accepted = accepted.slice(0, remaining);
+              }
+            }
+
+            totalFetched += accepted.length;
+
+            // Emit in bounded slices so SSE frames stay fast and responsive on huge months
+            if (accepted.length === 0) {
+              sendEvent({
+                type: 'games',
+                games: [],
+                totalFetched,
+                archiveIndex: completedArchives,
+                totalArchives: archives.length,
+              });
+            } else {
+              for (let off = 0; off < accepted.length && !closed; off += 250) {
+                const slice = accepted.slice(off, off + 250);
+                sendEvent({
+                  type: 'games',
+                  games: slice,
+                  totalFetched,
+                  archiveIndex: completedArchives,
+                  totalArchives: archives.length,
+                });
+              }
+            }
           }
+        };
 
-          totalFetched += chunkGames.length;
-          sendEvent({
-            type: 'games',
-            games: chunkGames,
-            totalFetched,
-            archiveIndex: Math.min(i + batchConcurrency, archives.length),
-            totalArchives: archives.length,
-          });
-        }
+        await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
         sendEvent({ type: 'done', totalFetched });
         return res.end();
@@ -550,7 +584,8 @@ async function startServer() {
   app.get('/api/scout', async (req, res) => {
     const platform = String(req.query.platform || 'chesscom') as Platform;
     const username = String(req.query.username || '').trim();
-    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 20), 500);
+    const rawLimit = Number(req.query.limit ?? 100);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 50000) : 100;
     const timeClass = String(req.query.timeClass || 'all');
 
     if (!username || username.length > 50 || !/^[a-zA-Z0-9_.-]+$/.test(username)) {
@@ -562,7 +597,7 @@ async function startServer() {
         const { userId, profile } = await getLichessProfile(username);
         const params = new URLSearchParams({
           max: String(limit),
-          pgnInJson: 'true',
+          pgnInJson: 'false',
           opening: 'true',
           clocks: 'true',
           evals: 'false',

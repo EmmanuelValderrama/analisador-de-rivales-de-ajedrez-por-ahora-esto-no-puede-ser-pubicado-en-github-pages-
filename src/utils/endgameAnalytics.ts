@@ -1,5 +1,5 @@
-import { Chess } from 'chess.js';
 import type { GameResult, NormalizedGame } from '../types/chess';
+import { fastReplayMaterial } from './chessAnalytics';
 import { translateOpeningName } from './ecoNamesEs';
 
 export type EndgameCategoryId =
@@ -119,36 +119,51 @@ interface MaterialCounts {
   bN: number;
 }
 
-function readMaterialFromBoard(chess: Chess): MaterialCounts {
-  const counts: MaterialCounts = {
-    wQ: 0,
-    wR: 0,
-    wB: 0,
-    wN: 0,
-    bQ: 0,
-    bR: 0,
-    bB: 0,
-    bN: 0,
+function createInitialMaterial(): MaterialCounts {
+  return {
+    wQ: 1,
+    wR: 2,
+    wB: 2,
+    wN: 2,
+    bQ: 1,
+    bR: 2,
+    bB: 2,
+    bN: 2,
   };
-  const board = chess.board();
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const sq = board[r][c];
-      if (!sq || sq.type === 'k' || sq.type === 'p') continue;
-      if (sq.color === 'w') {
-        if (sq.type === 'q') counts.wQ++;
-        else if (sq.type === 'r') counts.wR++;
-        else if (sq.type === 'b') counts.wB++;
-        else if (sq.type === 'n') counts.wN++;
-      } else {
-        if (sq.type === 'q') counts.bQ++;
-        else if (sq.type === 'r') counts.bR++;
-        else if (sq.type === 'b') counts.bB++;
-        else if (sq.type === 'n') counts.bN++;
-      }
+}
+
+function updateMaterialAfterMove(
+  m: MaterialCounts,
+  isWhiteTurn: boolean,
+  captured?: string,
+  promotion?: string
+) {
+  if (captured && captured !== 'p') {
+    if (isWhiteTurn) {
+      if (captured === 'q' && m.bQ > 0) m.bQ--;
+      else if (captured === 'r' && m.bR > 0) m.bR--;
+      else if (captured === 'b' && m.bB > 0) m.bB--;
+      else if (captured === 'n' && m.bN > 0) m.bN--;
+    } else {
+      if (captured === 'q' && m.wQ > 0) m.wQ--;
+      else if (captured === 'r' && m.wR > 0) m.wR--;
+      else if (captured === 'b' && m.wB > 0) m.wB--;
+      else if (captured === 'n' && m.wN > 0) m.wN--;
     }
   }
-  return counts;
+  if (promotion) {
+    if (isWhiteTurn) {
+      if (promotion === 'q') m.wQ++;
+      else if (promotion === 'r') m.wR++;
+      else if (promotion === 'b') m.wB++;
+      else if (promotion === 'n') m.wN++;
+    } else {
+      if (promotion === 'q') m.bQ++;
+      else if (promotion === 'r') m.bR++;
+      else if (promotion === 'b') m.bB++;
+      else if (promotion === 'n') m.bN++;
+    }
+  }
 }
 
 function isEndgameMaterial(m: MaterialCounts): boolean {
@@ -226,8 +241,31 @@ function parseClockComments(pgn: string): number[] {
 }
 
 function extractSanTokens(pgn: string): string[] {
-  const cleaned = pgn
-    .replace(/\[[^\]]*\]/g, ' ')
+  if (!pgn) return [];
+  let body = pgn;
+  if (body.charCodeAt(0) === 91 /* '[' */) {
+    const dblLf = body.indexOf('\n\n');
+    const dblCrLf = body.indexOf('\r\n\r\n');
+    if (dblLf !== -1) body = body.slice(dblLf + 2);
+    else if (dblCrLf !== -1) body = body.slice(dblCrLf + 4);
+    else {
+      const lastBracket = body.lastIndexOf(']');
+      if (lastBracket !== -1) body = body.slice(lastBracket + 1);
+    }
+  }
+
+  if (!body.includes('{') && !body.includes('(') && !body.includes('.') && !body.includes('$')) {
+    const trimmed = body.trim();
+    if (!trimmed) return [];
+    const tokens = trimmed.split(/\s+/);
+    const last = tokens[tokens.length - 1];
+    if (last === '1-0' || last === '0-1' || last === '1/2-1/2' || last === '*') {
+      tokens.pop();
+    }
+    return tokens;
+  }
+
+  const cleaned = body
     .replace(/\{[^}]*\}/g, ' ')
     .replace(/\([^)]*\)/g, ' ')
     .replace(/\$\d+/g, ' ')
@@ -243,37 +281,31 @@ function analyzeSingleGameEndgame(game: NormalizedGame): EndgameGameRecord | nul
   const tokens = extractSanTokens(game.pgn);
   if (tokens.length < 10) return null;
 
-  const chess = new Chess();
+  const mat = createInitialMaterial();
   let entryPly: number | null = null;
   let entryMaterial: MaterialCounts | null = null;
   let reachedPawnEndgame = false;
 
-  for (let i = 0; i < tokens.length; i++) {
-    let res;
-    try {
-      res = chess.move(tokens[i]);
-    } catch {
-      break;
-    }
-    if (!res) break;
-
-    if (res.captured || res.promotion || entryPly !== null) {
-      const m = readMaterialFromBoard(chess);
+  fastReplayMaterial(tokens, tokens.length, (i, captured, promotion) => {
+    if (captured || promotion) {
+      updateMaterialAfterMove(mat, i % 2 === 0, captured, promotion);
       if (entryPly === null) {
-        if (isEndgameMaterial(m)) {
+        if (isEndgameMaterial(mat)) {
           entryPly = i + 1;
-          entryMaterial = m;
-          if (classifyEndgame(m) === 'pawn') {
+          entryMaterial = { ...mat };
+          if (classifyEndgame(mat) === 'pawn') {
             reachedPawnEndgame = true;
+            return false;
           }
         }
-      } else if (!reachedPawnEndgame && res.captured) {
-        if (classifyEndgame(m) === 'pawn') {
+      } else if (!reachedPawnEndgame && captured) {
+        if (classifyEndgame(mat) === 'pawn') {
           reachedPawnEndgame = true;
+          return false;
         }
       }
     }
-  }
+  });
 
   if (entryPly === null || !entryMaterial) return null;
 
@@ -472,24 +504,33 @@ export async function analyzeEndgamesChunked(
   shouldCancel?: () => boolean
 ): Promise<EndgameSummaryReport> {
   const records: EndgameGameRecord[] = [];
-  const chunkSize = 45;
+  const total = games.length;
+  let i = 0;
+  let lastReportAt = 0;
 
-  for (let i = 0; i < games.length; i += chunkSize) {
+  while (i < total) {
     if (shouldCancel?.()) break;
-    const end = Math.min(i + chunkSize, games.length);
-    for (let j = i; j < end; j++) {
-      const rec = analyzeSingleGameEndgame(games[j]);
+    const sliceStart = performance.now();
+
+    while (i < total) {
+      const rec = analyzeSingleGameEndgame(games[i]);
       if (rec) records.push(rec);
+      i += 1;
+      if ((i & 15) === 0 && performance.now() - sliceStart >= 12) {
+        break;
+      }
     }
 
-    if (onProgress) {
-      onProgress(end, games.length, buildEndgameSummaryReport(records, end));
+    const now = performance.now();
+    if (onProgress && (i === total || lastReportAt === 0 || now - lastReportAt >= 450)) {
+      lastReportAt = now;
+      onProgress(i, total, buildEndgameSummaryReport(records, i));
     }
 
-    if (end < games.length) {
+    if (i < total && !shouldCancel?.()) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }
 
-  return buildEndgameSummaryReport(records, games.length);
+  return buildEndgameSummaryReport(records, total);
 }

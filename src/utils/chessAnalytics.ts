@@ -48,8 +48,40 @@ function parseClockComments(pgn: string): number[] {
 }
 
 function extractSanTokensAndCount(pgn: string): { tokens: string[]; totalPlies: number } {
-  const cleaned = pgn
-    .replace(/\[[^\]]*\]/g, ' ')
+  if (!pgn) return { tokens: [], totalPlies: 0 };
+
+  let body = pgn;
+  if (body.charCodeAt(0) === 91 /* '[' */) {
+    const dblLf = body.indexOf('\n\n');
+    const dblCrLf = body.indexOf('\r\n\r\n');
+    if (dblLf !== -1) {
+      body = body.slice(dblLf + 2);
+    } else if (dblCrLf !== -1) {
+      body = body.slice(dblCrLf + 4);
+    } else {
+      const lastBracket = body.lastIndexOf(']');
+      if (lastBracket !== -1) body = body.slice(lastBracket + 1);
+    }
+  }
+
+  // Fast path for plain space-separated moves (e.g. Lichess moves=true)
+  if (
+    !body.includes('{') &&
+    !body.includes('(') &&
+    !body.includes('.') &&
+    !body.includes('$')
+  ) {
+    const trimmed = body.trim();
+    if (!trimmed) return { tokens: [], totalPlies: 0 };
+    const tokens = trimmed.split(/\s+/);
+    const last = tokens[tokens.length - 1];
+    if (last === '1-0' || last === '0-1' || last === '1/2-1/2' || last === '*') {
+      tokens.pop();
+    }
+    return { tokens, totalPlies: tokens.length };
+  }
+
+  const cleaned = body
     .replace(/\{[^}]*\}/g, ' ')
     .replace(/\([^)]*\)/g, ' ')
     .replace(/\$\d+/g, ' ')
@@ -148,33 +180,471 @@ export function parseSingleGameFullPgn(game: NormalizedGame): ParsedGameData {
   }
 }
 
+const sharedAnalyticsChess = new Chess();
+const MAX_TRANSITION_CACHE = 45000;
+export interface CachedTransition {
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenAfter: string;
+  captured?: string;
+  promotion?: string;
+}
+
+const transitionCache = new Map<string, CachedTransition>();
+
+function clearTransitionCacheIfFull() {
+  if (transitionCache.size >= MAX_TRANSITION_CACHE) {
+    transitionCache.clear();
+  }
+}
+
+export function fastReplayTokens(
+  tokens: string[],
+  maxPlies: number,
+  onStep: (plyIndex: number, fenBefore: string, step: CachedTransition) => boolean | void
+): void {
+  const limit = Math.min(tokens.length, maxPlies);
+  let currentFen = INITIAL_FEN;
+  let chessSynced = false;
+
+  for (let i = 0; i < limit; i++) {
+    const token = tokens[i];
+    const cacheKey = `${currentFen}|${token}`;
+    let step = transitionCache.get(cacheKey);
+
+    if (step) {
+      chessSynced = false;
+    } else {
+      try {
+        if (!chessSynced) {
+          if (currentFen === INITIAL_FEN) {
+            sharedAnalyticsChess.reset();
+          } else {
+            sharedAnalyticsChess.load(currentFen);
+          }
+          chessSynced = true;
+        }
+        const res = sharedAnalyticsChess.move(token);
+        if (!res) break;
+        step = {
+          san: res.san,
+          uci: res.lan,
+          from: res.from,
+          to: res.to,
+          fenAfter: res.after,
+          captured: res.captured,
+          promotion: res.promotion,
+        };
+        if (i < 24) {
+          clearTransitionCacheIfFull();
+          transitionCache.set(cacheKey, step);
+        }
+      } catch {
+        break;
+      }
+    }
+
+    const shouldContinue = onStep(i, currentFen, step);
+    currentFen = step.fenAfter;
+    if (shouldContinue === false) break;
+  }
+}
+
+const INITIAL_MATERIAL_BOARD = new Int8Array([
+  4, 2, 3, 5, 6, 3, 2, 4,
+  1, 1, 1, 1, 1, 1, 1, 1,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  -1, -1, -1, -1, -1, -1, -1, -1,
+  -4, -2, -3, -5, -6, -3, -2, -4,
+]);
+
+const PIECE_CODE_TO_CHAR = ['', 'p', 'n', 'b', 'r', 'q', 'k'] as const;
+const sharedMaterialBoard = new Int8Array(64);
+const KNIGHT_DR = [-2, -2, -1, -1, 1, 1, 2, 2];
+const KNIGHT_DF = [-1, 1, -2, 2, -2, 2, -1, 1];
+const DIAG_DIRS: ReadonlyArray<[number, number]> = [
+  [-1, -1],
+  [-1, 1],
+  [1, -1],
+  [1, 1],
+];
+const ORTHO_DIRS: ReadonlyArray<[number, number]> = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+];
+const QUEEN_DIRS: ReadonlyArray<[number, number]> = [...ORTHO_DIRS, ...DIAG_DIRS];
+
+function isSquareAttackedBy(board: Int8Array, sq: number, byWhite: boolean): boolean {
+  const tr = sq >> 3;
+  const tf = sq & 7;
+  const sign = byWhite ? 1 : -1;
+
+  // Opponent pawns attack from rank (tr - sign)
+  const pRank = tr - sign;
+  if (pRank >= 0 && pRank < 8) {
+    if (tf > 0 && board[(pRank << 3) | (tf - 1)] === sign) return true;
+    if (tf < 7 && board[(pRank << 3) | (tf + 1)] === sign) return true;
+  }
+
+  // Knights
+  const knightCode = sign * 2;
+  for (let k = 0; k < 8; k++) {
+    const r = tr + KNIGHT_DR[k];
+    const f = tf + KNIGHT_DF[k];
+    if (r >= 0 && r < 8 && f >= 0 && f < 8 && board[(r << 3) | f] === knightCode) {
+      return true;
+    }
+  }
+
+  // Kings
+  const kingCode = sign * 6;
+  for (let dr = -1; dr <= 1; dr++) {
+    const r = tr + dr;
+    if (r < 0 || r >= 8) continue;
+    for (let df = -1; df <= 1; df++) {
+      if (dr === 0 && df === 0) continue;
+      const f = tf + df;
+      if (f >= 0 && f < 8 && board[(r << 3) | f] === kingCode) return true;
+    }
+  }
+
+  // Orthogonal sliders (R, Q)
+  const rookCode = sign * 4;
+  const queenCode = sign * 5;
+  for (let d = 0; d < 4; d++) {
+    const dr = ORTHO_DIRS[d][0];
+    const df = ORTHO_DIRS[d][1];
+    let r = tr + dr;
+    let f = tf + df;
+    while (r >= 0 && r < 8 && f >= 0 && f < 8) {
+      const p = board[(r << 3) | f];
+      if (p !== 0) {
+        if (p === rookCode || p === queenCode) return true;
+        break;
+      }
+      r += dr;
+      f += df;
+    }
+  }
+
+  // Diagonal sliders (B, Q)
+  const bishopCode = sign * 3;
+  for (let d = 0; d < 4; d++) {
+    const dr = DIAG_DIRS[d][0];
+    const df = DIAG_DIRS[d][1];
+    let r = tr + dr;
+    let f = tf + df;
+    while (r >= 0 && r < 8 && f >= 0 && f < 8) {
+      const p = board[(r << 3) | f];
+      if (p !== 0) {
+        if (p === bishopCode || p === queenCode) return true;
+        break;
+      }
+      r += dr;
+      f += df;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Ultra-fast 64-square SAN replayer for material & checkmate tracking across
+ * 10,000+ games without FEN generation or chess.js per-ply legal move overhead.
+ */
+export function fastReplayMaterial(
+  tokens: string[],
+  maxPlies: number,
+  onStep: (
+    plyIndex: number,
+    captured: string | undefined,
+    promotion: string | undefined,
+    isMate: boolean
+  ) => boolean | void
+): void {
+  const limit = Math.min(tokens.length, maxPlies);
+  const board = sharedMaterialBoard;
+  board.set(INITIAL_MATERIAL_BOARD);
+  let wKingSq = 4;
+  let bKingSq = 60;
+  const cands: number[] = [];
+
+  for (let i = 0; i < limit; i++) {
+    const token = tokens[i];
+    if (!token) break;
+    const isWhite = (i & 1) === 0;
+    const sideSign = isWhite ? 1 : -1;
+    const isMate = token.includes('#');
+
+    let end = token.length;
+    while (end > 0) {
+      const ch = token.charCodeAt(end - 1);
+      if (ch === 43 /* + */ || ch === 35 /* # */ || ch === 33 /* ! */ || ch === 63 /* ? */) {
+        end--;
+      } else {
+        break;
+      }
+    }
+    if (end <= 1) break;
+
+    // Castling
+    const c0 = token.charCodeAt(0);
+    if (c0 === 79 /* 'O' */ || c0 === 48 /* '0' */) {
+      if (end === 3) {
+        // Kingside O-O
+        if (isWhite) {
+          board[4] = 0;
+          board[7] = 0;
+          board[6] = 6;
+          board[5] = 4;
+          wKingSq = 6;
+        } else {
+          board[60] = 0;
+          board[63] = 0;
+          board[62] = -6;
+          board[61] = -4;
+          bKingSq = 62;
+        }
+      } else if (end === 5) {
+        // Queenside O-O-O
+        if (isWhite) {
+          board[4] = 0;
+          board[0] = 0;
+          board[2] = 6;
+          board[3] = 4;
+          wKingSq = 2;
+        } else {
+          board[60] = 0;
+          board[56] = 0;
+          board[58] = -6;
+          board[59] = -4;
+          bKingSq = 58;
+        }
+      } else {
+        break;
+      }
+
+      if (onStep(i, undefined, undefined, isMate) === false) break;
+      continue;
+    }
+
+    // Promotion (=Q, =R, =B, =N)
+    let promotion: string | undefined;
+    let promoCode = 0;
+    if (end >= 4 && token.charCodeAt(end - 2) === 61 /* '=' */) {
+      const pCh = token.charCodeAt(end - 1);
+      if (pCh === 81 || pCh === 113) {
+        promoCode = 5;
+        promotion = 'q';
+      } else if (pCh === 82 || pCh === 114) {
+        promoCode = 4;
+        promotion = 'r';
+      } else if (pCh === 66 || pCh === 98) {
+        promoCode = 3;
+        promotion = 'b';
+      } else if (pCh === 78 || pCh === 110) {
+        promoCode = 2;
+        promotion = 'n';
+      } else {
+        break;
+      }
+      end -= 2;
+    }
+
+    const toFile = token.charCodeAt(end - 2) - 97;
+    const toRank = token.charCodeAt(end - 1) - 49;
+    if (toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) break;
+    const toSq = (toRank << 3) | toFile;
+
+    let captured: string | undefined;
+
+    // Pawn move (starts with lowercase 'a'..'h')
+    if (c0 >= 97 && c0 <= 104) {
+      const dir = isWhite ? 1 : -1;
+      const pawnCode = sideSign;
+      if (end >= 4 && token.charCodeAt(1) === 120 /* 'x' */) {
+        const fromFile = c0 - 97;
+        const fromRank = toRank - dir;
+        if (fromRank < 0 || fromRank > 7) break;
+        const fromSq = (fromRank << 3) | fromFile;
+        const targetVal = board[toSq];
+        if (targetVal === 0) {
+          // En passant
+          const epSq = (fromRank << 3) | toFile;
+          if (board[epSq] === -pawnCode) {
+            board[epSq] = 0;
+            captured = 'p';
+          }
+        } else {
+          captured = PIECE_CODE_TO_CHAR[Math.abs(targetVal)];
+        }
+        board[fromSq] = 0;
+        board[toSq] = promoCode ? sideSign * promoCode : pawnCode;
+      } else {
+        const oneBackRank = toRank - dir;
+        let fromSq = -1;
+        if (oneBackRank >= 0 && oneBackRank < 8) {
+          const cand1 = (oneBackRank << 3) | toFile;
+          if (board[cand1] === pawnCode) {
+            fromSq = cand1;
+          } else {
+            const twoBackRank = toRank - 2 * dir;
+            if (twoBackRank >= 0 && twoBackRank < 8) {
+              const cand2 = (twoBackRank << 3) | toFile;
+              if (board[cand2] === pawnCode) fromSq = cand2;
+            }
+          }
+        }
+        if (fromSq === -1) break;
+        board[fromSq] = 0;
+        board[toSq] = promoCode ? sideSign * promoCode : pawnCode;
+      }
+
+      if (onStep(i, captured, promotion, isMate) === false) break;
+      continue;
+    }
+
+    // Piece move (N, B, R, Q, K)
+    let pieceType = 0;
+    if (c0 === 78 /* N */) pieceType = 2;
+    else if (c0 === 66 /* B */) pieceType = 3;
+    else if (c0 === 82 /* R */) pieceType = 4;
+    else if (c0 === 81 /* Q */) pieceType = 5;
+    else if (c0 === 75 /* K */) pieceType = 6;
+    else break;
+
+    let disFile = -1;
+    let disRank = -1;
+    for (let k = 1; k < end - 2; k++) {
+      const ch = token.charCodeAt(k);
+      if (ch === 120 /* 'x' */) continue;
+      if (ch >= 97 && ch <= 104) disFile = ch - 97;
+      else if (ch >= 49 && ch <= 56) disRank = ch - 49;
+    }
+
+    const targetVal = board[toSq];
+    if (targetVal !== 0) {
+      captured = PIECE_CODE_TO_CHAR[Math.abs(targetVal)];
+    }
+
+    let fromSq = -1;
+    const pieceCode = sideSign * pieceType;
+
+    if (pieceType === 6) {
+      fromSq = isWhite ? wKingSq : bKingSq;
+      if (isWhite) wKingSq = toSq;
+      else bKingSq = toSq;
+    } else if (pieceType === 2) {
+      cands.length = 0;
+      for (let k = 0; k < 8; k++) {
+        const r = toRank + KNIGHT_DR[k];
+        const f = toFile + KNIGHT_DF[k];
+        if (r < 0 || r >= 8 || f < 0 || f >= 8) continue;
+        if (disFile !== -1 && f !== disFile) continue;
+        if (disRank !== -1 && r !== disRank) continue;
+        const sq = (r << 3) | f;
+        if (board[sq] === pieceCode) cands.push(sq);
+      }
+      if (cands.length === 1) {
+        fromSq = cands[0];
+      } else if (cands.length > 1) {
+        const kingSq = isWhite ? wKingSq : bKingSq;
+        for (let c = 0; c < cands.length; c++) {
+          const cand = cands[c];
+          board[cand] = 0;
+          board[toSq] = pieceCode;
+          const illegal = isSquareAttackedBy(board, kingSq, !isWhite);
+          board[cand] = pieceCode;
+          board[toSq] = targetVal;
+          if (!illegal) {
+            fromSq = cand;
+            break;
+          }
+        }
+      }
+    } else {
+      cands.length = 0;
+      const dirs =
+        pieceType === 3
+          ? DIAG_DIRS
+          : pieceType === 4
+          ? ORTHO_DIRS
+          : QUEEN_DIRS;
+      for (let d = 0; d < dirs.length; d++) {
+        const dr = dirs[d][0];
+        const df = dirs[d][1];
+        let r = toRank + dr;
+        let f = toFile + df;
+        while (r >= 0 && r < 8 && f >= 0 && f < 8) {
+          const sq = (r << 3) | f;
+          const p = board[sq];
+          if (p !== 0) {
+            if (
+              p === pieceCode &&
+              (disFile === -1 || f === disFile) &&
+              (disRank === -1 || r === disRank)
+            ) {
+              cands.push(sq);
+            }
+            break;
+          }
+          r += dr;
+          f += df;
+        }
+      }
+      if (cands.length === 1) {
+        fromSq = cands[0];
+      } else if (cands.length > 1) {
+        const kingSq = isWhite ? wKingSq : bKingSq;
+        for (let c = 0; c < cands.length; c++) {
+          const cand = cands[c];
+          board[cand] = 0;
+          board[toSq] = pieceCode;
+          const illegal = isSquareAttackedBy(board, kingSq, !isWhite);
+          board[cand] = pieceCode;
+          board[toSq] = targetVal;
+          if (!illegal) {
+            fromSq = cand;
+            break;
+          }
+        }
+      }
+    }
+
+    if (fromSq === -1) break;
+    board[fromSq] = 0;
+    board[toSq] = pieceCode;
+
+    if (onStep(i, captured, promotion, isMate) === false) break;
+  }
+}
+
 /**
  * Fast opening-focused parser (first 18 plies + full clock/length stats)
- * designed to scale cleanly to thousands of games without lagging.
+ * designed to scale cleanly to 10,000+ games without lagging.
  */
 export function parseGameFastForAnalytics(game: NormalizedGame, maxOpeningPlies = 18): ParsedGameData {
   const { tokens, totalPlies } = extractSanTokensAndCount(game.pgn);
-  const chess = new Chess();
   const parsedMoves: ParsedMoveStep[] = [];
-  const limit = Math.min(tokens.length, maxOpeningPlies);
 
-  for (let i = 0; i < limit; i++) {
-    try {
-      const res = chess.move(tokens[i]);
-      if (!res) break;
-      parsedMoves.push({
-        ply: i + 1,
-        san: res.san,
-        uci: res.lan,
-        from: res.from,
-        to: res.to,
-        fenBefore: res.before,
-        fenAfter: res.after,
-      });
-    } catch {
-      break;
-    }
-  }
+  fastReplayTokens(tokens, maxOpeningPlies, (i, fenBefore, step) => {
+    parsedMoves.push({
+      ply: i + 1,
+      san: step.san,
+      uci: step.uci,
+      from: step.from,
+      to: step.to,
+      fenBefore,
+      fenAfter: step.fenAfter,
+    });
+  });
 
   let clockValues: number[] = [];
   if (Array.isArray(game.clocks) && game.clocks.length > 0) {
@@ -218,21 +688,30 @@ export function parseAllGames(games: NormalizedGame[]): Map<string, ParsedGameDa
 export async function parseGamesChunked(
   games: NormalizedGame[],
   existingMap?: Map<string, ParsedGameData>,
-  onProgress?: (processed: number, total: number) => void
+  onProgress?: (processed: number, total: number) => void,
+  shouldCancel?: () => boolean
 ): Promise<Map<string, ParsedGameData>> {
   const map = existingMap ? new Map(existingMap) : new Map<string, ParsedGameData>();
-  const chunkSize = 150;
+  const total = games.length;
+  let i = 0;
 
-  for (let i = 0; i < games.length; i += chunkSize) {
-    const end = Math.min(i + chunkSize, games.length);
-    for (let j = i; j < end; j++) {
-      const g = games[j];
+  while (i < total) {
+    if (shouldCancel?.()) break;
+    const sliceStart = performance.now();
+
+    while (i < total) {
+      const g = games[i];
       if (!map.has(g.id)) {
         map.set(g.id, parseGameFastForAnalytics(g));
       }
+      i += 1;
+      if ((i & 63) === 0 && performance.now() - sliceStart >= 14) {
+        break;
+      }
     }
-    onProgress?.(end, games.length);
-    if (end < games.length) {
+
+    onProgress?.(i, total);
+    if (i < total && !shouldCancel?.()) {
       await new Promise((r) => setTimeout(r, 0));
     }
   }

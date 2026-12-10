@@ -18,8 +18,9 @@ export function isStaticPagesMode(): boolean {
 }
 
 function extractPgnHeader(pgn: string, header: string): string {
+  const head = pgn.length > 900 ? pgn.slice(0, 900) : pgn;
   const regex = new RegExp(`\\[${header}\\s+"([^"]*)"\\]`, 'i');
-  const match = pgn.match(regex);
+  const match = head.match(regex);
   return match ? match[1] : '';
 }
 
@@ -85,13 +86,18 @@ function mapLichessTermination(status: string): TerminationType {
   }
 }
 
-async function fetchWithRetry(url: string, init: RequestInit, retries = 2): Promise<Response> {
+async function fetchWithRetry(url: string, init: RequestInit, retries = 3): Promise<Response> {
   let attempt = 0;
   while (true) {
     const res = await fetch(url, init);
-    if (res.status === 429 && attempt < retries) {
+    if ((res.status === 429 || res.status === 503) && attempt < retries) {
       attempt += 1;
-      await new Promise((r) => setTimeout(r, 1200 * attempt));
+      const retryAfter = Number(res.headers.get('retry-after'));
+      const waitMs =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 4000)
+          : 550 * attempt + Math.floor(Math.random() * 250);
+      await new Promise((r) => setTimeout(r, waitMs));
       continue;
     }
     return res;
@@ -407,7 +413,7 @@ function runDirectScout(
         callbacks.onProfile({ profile, totalExpected });
 
         const params = new URLSearchParams({
-          pgnInJson: 'true',
+          pgnInJson: 'false',
           opening: 'true',
           clocks: 'true',
           evals: 'false',
@@ -459,7 +465,7 @@ function runDirectScout(
               !(timeClass !== 'all' && timeClass !== 'no_bullet' && parsed.timeClass !== timeClass)
             ) {
               batch.push(parsed);
-              if (batch.length >= 60) {
+              if (batch.length >= 120) {
                 callbacks.onGames({ games: batch, totalExpected });
                 batch = [];
               }
@@ -498,44 +504,57 @@ function runDirectScout(
         });
 
         let totalFetched = 0;
-        const batchConcurrency = 2;
+        let nextArchiveIdx = 0;
+        let completedArchives = 0;
+        const workerCount = Math.min(5, Math.max(1, archives.length));
 
-        for (let i = 0; i < archives.length && !closed; i += batchConcurrency) {
-          if (limit > 0 && totalFetched >= limit) break;
+        const runWorker = async () => {
+          while (!closed) {
+            if (limit > 0 && totalFetched >= limit) break;
+            const idx = nextArchiveIdx++;
+            if (idx >= archives.length) break;
 
-          const chunkUrls = archives.slice(i, i + batchConcurrency);
-          const chunkResults = await Promise.all(
-            chunkUrls.map(async (archiveUrl) => {
-              try {
-                const archiveRes = await fetchWithRetry(archiveUrl, {
-                  headers: { Accept: 'application/json' },
-                  signal: controller.signal,
-                });
-                if (!archiveRes.ok) return [];
+            const archiveUrl = archives[idx];
+            let archiveGames: NormalizedGame[] = [];
+            try {
+              const archiveRes = await fetchWithRetry(archiveUrl, {
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+              });
+              if (archiveRes.ok) {
                 const data: any = await archiveRes.json();
                 const rawList: any[] = Array.isArray(data.games) ? [...data.games].reverse() : [];
-                return normalizeChessComArchiveGames(rawList, cleanUser, timeClass);
-              } catch {
-                return [];
+                archiveGames = normalizeChessComArchiveGames(rawList, cleanUser, timeClass);
               }
-            })
-          );
+            } catch {
+              archiveGames = [];
+            }
 
-          let chunkGames = chunkResults.flat();
-          if (limit > 0 && totalFetched + chunkGames.length > limit) {
-            chunkGames = chunkGames.slice(0, limit - totalFetched);
-          }
+            completedArchives += 1;
+            if (closed) break;
 
-          totalFetched += chunkGames.length;
-          if (!closed) {
-            callbacks.onGames({
-              games: chunkGames,
-              totalExpected,
-              archiveIndex: Math.min(i + batchConcurrency, archives.length),
-              totalArchives: archives.length,
-            });
+            let accepted = archiveGames;
+            if (limit > 0) {
+              const remaining = limit - totalFetched;
+              if (remaining <= 0) break;
+              if (accepted.length > remaining) {
+                accepted = accepted.slice(0, remaining);
+              }
+            }
+
+            totalFetched += accepted.length;
+            if (!closed) {
+              callbacks.onGames({
+                games: accepted,
+                totalExpected,
+                archiveIndex: completedArchives,
+                totalArchives: archives.length,
+              });
+            }
           }
-        }
+        };
+
+        await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
         if (!closed) callbacks.onDone();
       }
